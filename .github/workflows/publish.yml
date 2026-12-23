@@ -2,18 +2,18 @@ name: Publish
 
 on:
   push:
-    branches: [main]
+    tags: ['v*']
 
 permissions:
   contents: read
   id-token: write
 
 jobs:
-  checks:
+  ci:
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: checks
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Check tag matches package.json version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm run build
       - uses: JS-DevTools/npm-publish@v4.1.5

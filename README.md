@@ -156,4 +156,4 @@ When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or belo
 
 ## Contributing
 
-Requires Node.js 24+. `npm test`, `npm run lint`, `npm run build`. Publishing is automated on push to `main`. To release: `npm version patch|minor|major`, then `git push --follow-tags`.
+Requires Node.js 24+. `npm test`, `npm run lint`, `npm run build`. Publishing is automated when a version tag (`v*`) is pushed. To release: `npm version patch|minor|major`, then `git push --follow-tags`.
