@@ -19,10 +19,11 @@ function getDefaultConfigFilePath(dirPath: string) {
     if (fs.existsSync(configPath)) {
       return configPath;
     }
-    if (absDirPath === homeDirPath) {
+    const parentDirPath = path.dirname(absDirPath);
+    if (absDirPath === homeDirPath || absDirPath === parentDirPath) {
       break;
     }
-    absDirPath = path.resolve(absDirPath, '..');
+    absDirPath = parentDirPath;
   }
 
   throw new Error('configuration file was not provided/found');

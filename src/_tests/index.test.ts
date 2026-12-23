@@ -30,6 +30,7 @@ function runCli(args: string[], cwd: string) {
   return spawnSync(process.execPath, [indexFile, ...args], {
     cwd,
     encoding: 'utf8',
+    timeout: 10_000,
   });
 }
 
@@ -164,6 +165,12 @@ describe('CLI:', () => {
   it('exits 1 when no config file is found up to the home directory', () => {
     const dir = makeDir('noconfig', 'deep');
     const { status, stderr } = runCli(['.'], dir);
+    expect(status).toBe(1);
+    expect(stderr).toContain('configuration file was not provided/found');
+  });
+
+  it('exits 1 when no config file is found outside the home directory', () => {
+    const { status, stderr } = runCli([path.parse(testRoot).root], testRoot);
     expect(status).toBe(1);
     expect(stderr).toContain('configuration file was not provided/found');
   });
