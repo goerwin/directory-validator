@@ -3,6 +3,7 @@
     ".gitignore",
     ".directoryvalidator.json",
     ".npmrc",
+    ".nvmrc",
     "package-lock.json",
     ".DS_Store"
   ],

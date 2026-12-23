@@ -28,17 +28,17 @@ The process exits with code `0` when the directory is valid and `1` when validat
 
 ### CLI Options
 
-| Option | Description |
-| --- | --- |
-| `<dirPath>` | Directory to validate (needed unless using `--init`) |
-| `-i, --init` | Create a `.directoryvalidator.json` file in the current directory |
-| `-p, --print` | Print the validated directory structure |
-| `-f, --ignore-files <files>` | Ignore files by glob, eg: `-f "*.js"` |
-| `-d, --ignore-dirs <dirs>` | Ignore directories by glob, eg: `-d "**/tests"` |
-| `-g, --gitignore` | Respect `.gitignore` files |
-| `-c, --config-file <path>` | Path to the configuration file |
-| `-V, --version` | Print the version |
-| `-h, --help` | Show help |
+| Option                       | Description                                                       |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `<dirPath>`                  | Directory to validate (needed unless using `--init`)              |
+| `-i, --init`                 | Create a `.directoryvalidator.json` file in the current directory |
+| `-p, --print`                | Print the validated directory structure                           |
+| `-f, --ignore-files <files>` | Ignore files by glob, eg: `-f "*.js"`                             |
+| `-d, --ignore-dirs <dirs>`   | Ignore directories by glob, eg: `-d "**/tests"`                   |
+| `-g, --gitignore`            | Respect `.gitignore` files                                        |
+| `-c, --config-file <path>`   | Path to the configuration file                                    |
+| `-V, --version`              | Print the version                                                 |
+| `-h, --help`                 | Show help                                                         |
 
 ## Configuration
 
@@ -154,6 +154,17 @@ The same globs can be passed on the CLI with `-f` / `-d`.
 
 When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Disabled by default.
 
+## Publishing
+
+Pushing a version tag (e.g. `v1.6.1`) publishes the package to npm through GitHub Actions. From an up-to-date `main` with no uncommitted changes:
+
+```sh
+npm version patch # or minor, major
+git push --follow-tags
+```
+
+`npm version` updates `package.json`, commits the change and creates the matching `v*` tag.
+
 ## Contributing
 
-Requires Node.js 24+. `npm test`, `npm run lint`, `npm run build`. Publishing is automated when a version tag (`v*`) is pushed. To release: `npm version patch|minor|major`, then `git push --follow-tags`.
+Requires Node.js 26+. `npm test`, `npm run lint`, `npm run build`.
