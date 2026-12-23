@@ -1,4 +1,4 @@
-name: Publish
+name: Release
 
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  npm-publish:
     needs: ci
     runs-on: ubuntu-latest
     steps:
@@ -27,8 +27,8 @@ jobs:
       - run: npm run build
       - run: npm publish --ignore-scripts
 
-  release:
-    needs: publish
+  github-release:
+    needs: npm-publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
