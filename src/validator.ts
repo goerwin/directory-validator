@@ -1,13 +1,7 @@
 import * as path from 'node:path';
 import * as errors from './errors.ts';
 import type * as types from './types.ts';
-import {
-  camelCase,
-  groupBy,
-  kebabCase,
-  snakeCase,
-  upperCase,
-} from './utils.ts';
+import { camelCase, kebabCase, snakeCase, upperCase } from './utils.ts';
 
 function getCorrectStringRegexp(name: string | RegExp) {
   if (typeof name === 'string') {
@@ -55,28 +49,34 @@ function getMultimatchName(nameRule: string) {
   );
 }
 
+function isInDir(
+  dirSegments: string[],
+  paths: (string | RegExp)[],
+  isRecursive: boolean,
+) {
+  const parentPaths = paths.slice(1);
+
+  if (isRecursive) {
+    if (parentPaths.length > dirSegments.length) {
+      return false;
+    }
+  } else {
+    if (parentPaths.length !== dirSegments.length) {
+      return false;
+    }
+  }
+
+  return parentPaths.every((el, i) => isNameValid(el, dirSegments[i]));
+}
+
 function getDirFiles(
   files: types.ValidatableFile[],
   paths: (string | RegExp)[],
   isRecursive = false,
 ) {
-  return files.filter((el) => {
-    let pathSegments = el.path.split(path.sep);
-    pathSegments = pathSegments.slice(0, pathSegments.length - 1);
-    const parentPaths = paths.slice(1, paths.length);
-
-    if (isRecursive) {
-      if (parentPaths.length > pathSegments.length) {
-        return false;
-      }
-    } else {
-      if (parentPaths.length !== pathSegments.length) {
-        return false;
-      }
-    }
-
-    return parentPaths.every((el, i) => isNameValid(el, pathSegments[i]));
-  });
+  return files.filter((el) =>
+    isInDir(el.path.split(path.sep).slice(0, -1), paths, isRecursive),
+  );
 }
 
 function isNameValid(nameRule: string | RegExp, name: string) {
@@ -128,13 +128,6 @@ function isFileExtValid(fileExtRule: string | RegExp, ext: string) {
     return fileExtRule.test(ext);
   }
   return fileExtRule === ext;
-}
-
-function getFilesByParentDir(files: types.ValidatableFile[]) {
-  return groupBy(files, (el) => {
-    const pathFragments = el.path.split(path.sep);
-    return pathFragments.slice(0, pathFragments.length - 1).join(path.sep);
-  });
 }
 
 function getValidatableFiles(files: string[]): types.ValidatableFile[] {
@@ -211,6 +204,7 @@ export function run(
 
     if (rule.type === 'file') {
       const dirFiles = getDirFiles(newFiles, paths);
+      const isRootWithoutFiles = newFiles.length === 0 && paths.length === 1;
 
       // IF more than one file matches the rule then it passes
       const fileRulePassed = dirFiles.reduce((result, file) => {
@@ -230,7 +224,7 @@ export function run(
 
         file.isValidated = file.isValidated || isFileValid;
         return result || isFileValid;
-      }, newFiles.length === 0);
+      }, isRootWithoutFiles);
 
       if (!fileRulePassed && !rule.isOptional) {
         throw getRuleError(rule, paths, ruleIndices);
@@ -252,25 +246,32 @@ export function run(
 
     // Directory Rule
 
-    const dirFiles = getDirFiles(newFiles, [...paths, rule.name], true);
-    const emptyDir = newEmptyDirs.find(
-      (el) => el.path === path.normalize([...paths, rule.name].join(path.sep)),
+    const dirPaths = [...paths, rule.name];
+    const rules = rule.rules || [];
+    const canBeEmpty = rules.every((el) => el.isOptional);
+    const dirFiles = getDirFiles(newFiles, dirPaths, true);
+    const isDirItself = (el: { path: string }) =>
+      el.path.split(path.sep).length === paths.length;
+    const dirEmptyDirs = newEmptyDirs.filter(
+      (el) =>
+        isInDir(el.path.split(path.sep), dirPaths, true) &&
+        (canBeEmpty || !isDirItself(el)),
     );
 
-    // If no rules for this dir, it should validate all of its files
-    if ((rule.rules || []).length === 0) {
+    // If no rules for this dir, it should validate all of its contents
+    if (rules.length === 0) {
       dirFiles.forEach((el) => {
         el.isGood = true;
       });
-
-      if (emptyDir) {
-        emptyDir.isGood = true;
-        return;
-      }
     }
+    dirEmptyDirs.forEach((el) => {
+      if (rules.length === 0 || isDirItself(el)) {
+        el.isGood = true;
+      }
+    });
 
     // Dir does not exist
-    if (dirFiles.length === 0) {
+    if (dirFiles.length === 0 && dirEmptyDirs.length === 0) {
       if (rule.isOptional) {
         return;
       }
@@ -278,21 +279,16 @@ export function run(
     }
 
     if (rule.name instanceof RegExp || getMultimatchName(rule.name)) {
-      const parentPaths = getFilesByParentDir(dirFiles);
-      const parentPathsArray = Object.keys(parentPaths);
-      const nextDirNamesChecked: string[] = [];
-
-      for (let i = 0; i < parentPathsArray.length; i += 1) {
-        // Only look for the nextDirName (no recursively) to form the new path.
-        // So it case we have a file 'a/b/c/d.js', we only iterate on [...paths, 'a']
-        const nextDirName = parentPathsArray[i].split(path.sep)[
-          paths.length - 1
-        ];
-        if (!nextDirNamesChecked.includes(nextDirName)) {
-          nextDirNamesChecked.push(nextDirName);
-          validateRules(rule.rules, [...paths, nextDirName], ruleIndices);
-        }
-      }
+      // Only look for the nextDirName (no recursively) to form the new path.
+      // So it case we have a file 'a/b/c/d.js', we only iterate on [...paths, 'a']
+      const nextDirNames = new Set(
+        [...dirFiles, ...dirEmptyDirs].map(
+          (el) => el.path.split(path.sep)[paths.length - 1],
+        ),
+      );
+      nextDirNames.forEach((nextDirName) => {
+        validateRules(rules, [...paths, nextDirName], ruleIndices);
+      });
 
       return;
     }

@@ -37,23 +37,6 @@ export function upperCase(input: string): string {
     .join(' ');
 }
 
-export function groupBy<T>(
-  collection: T[],
-  iteratee: ((value: T) => string | number) | keyof T,
-): Record<string, T[]> {
-  const result: Record<string, T[]> = {};
-  collection.forEach((el) => {
-    const key = String(
-      typeof iteratee === 'function' ? iteratee(el) : el[iteratee],
-    );
-    if (!result[key]) {
-      result[key] = [];
-    }
-    result[key].push(el);
-  });
-  return result;
-}
-
 function ansi(open: string, close: string) {
   return (input: string): string => `\x1b[${open}m${input}\x1b[${close}m`;
 }
