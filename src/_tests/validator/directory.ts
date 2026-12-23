@@ -260,6 +260,31 @@ export function runDirectoryTests() {
       expect(() => run(files, configObject)).not.toThrow();
     });
 
+    it('should require a recursive dir in every dir that matches a pattern', () => {
+      const getRules = (): Rules => [
+        {
+          name: '*',
+          type: 'directory',
+          rules: [
+            {
+              name: 'src',
+              type: 'directory',
+              isRecursive: true,
+              rules: [{ name: 'index.js', type: 'file' }],
+            },
+            { name: '*', type: 'file', isOptional: true },
+          ],
+        },
+      ];
+
+      expect(() =>
+        run(['p1/src/index.js', 'p2/src/index.js'], getRules()),
+      ).not.toThrow();
+      expect(() =>
+        run(['p1/src/index.js', 'p2/other.js'], getRules()),
+      ).toThrowError('rulePath: rules[0].rules[0]');
+    });
+
     describe('EmptyDirs:', () => {
       it('should validate empty dir has no rules', () => {
         const files: string[] = [];

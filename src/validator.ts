@@ -56,17 +56,14 @@ function isInDir(
 ) {
   const parentPaths = paths.slice(1);
 
-  if (isRecursive) {
-    if (parentPaths.length > dirSegments.length) {
-      return false;
-    }
-  } else {
-    if (parentPaths.length !== dirSegments.length) {
-      return false;
-    }
-  }
+  const isDepthValid = isRecursive
+    ? dirSegments.length >= parentPaths.length
+    : dirSegments.length === parentPaths.length;
 
-  return parentPaths.every((el, i) => isNameValid(el, dirSegments[i]));
+  return (
+    isDepthValid &&
+    parentPaths.every((el, i) => isNameValid(el, dirSegments[i]))
+  );
 }
 
 function getDirFiles(
@@ -204,7 +201,6 @@ export function run(
 
     if (rule.type === 'file') {
       const dirFiles = getDirFiles(newFiles, paths);
-      const isRootWithoutFiles = newFiles.length === 0 && paths.length === 1;
 
       // IF more than one file matches the rule then it passes
       const fileRulePassed = dirFiles.reduce((result, file) => {
@@ -224,7 +220,7 @@ export function run(
 
         file.isValidated = file.isValidated || isFileValid;
         return result || isFileValid;
-      }, isRootWithoutFiles);
+      }, false);
 
       if (!fileRulePassed && !rule.isOptional) {
         throw getRuleError(rule, paths, ruleIndices);
@@ -294,16 +290,12 @@ export function run(
     }
 
     if (rule.isRecursive) {
-      // We force rule to optional so we avoid recursively looking for
-      // this rule. (It's only needed the first time)
-      rule.isOptional = true;
-
-      validateRule(rule, [...paths, rule.name], ruleIndices);
-      validateRules(rule.rules, [...paths, rule.name], ruleIndices);
-      return;
+      // The nested dir is optional, it's only required the first time. Copy the
+      // rule since it can be checked again for other parent dirs
+      validateRule({ ...rule, isOptional: true }, dirPaths, ruleIndices);
     }
 
-    validateRules(rule.rules, [...paths, rule.name], ruleIndices);
+    validateRules(rules, dirPaths, ruleIndices);
   }
 
   validateRules(mainRules);

@@ -151,12 +151,12 @@ describe('CLI:', () => {
 
   it('finds a config file in an upper directory', () => {
     const parent = makeDir('walkup');
-    makeFile(parent, 'package.json');
     fs.writeFileSync(
       path.join(parent, '.directoryvalidator.json'),
       JSON.stringify({ rules: [{ type: 'file', name: 'package.json' }] }),
     );
     const child = makeDir('walkup', 'child');
+    makeFile(child, 'package.json');
 
     const { status } = runCli(['.'], child);
     expect(status).toBe(0);
