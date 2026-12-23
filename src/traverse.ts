@@ -165,8 +165,9 @@ function walkTree(
         useGitIgnore,
         childContexts,
       );
-      files.push(...childResult.files);
-      dirs.push(...childResult.dirs);
+      // Spreading into push() overflows the stack with many elements
+      for (const file of childResult.files) files.push(file);
+      for (const dir of childResult.dirs) dirs.push(dir);
     }
   });
 
@@ -319,63 +320,36 @@ export function generateAsciiTree(
 ): string | null {
   const jsonTree = generateJsonTree(rootPath, items);
 
-  function childrenTree(
-    children: TreeNode[],
-    levels = 0,
-    continuationPipeLevels: number[] = [],
-  ): string {
-    if (children.length === 0) {
-      return '';
-    }
+  function childrenTree(children: TreeNode[], prefix = ''): string {
+    return children
+      .map((child, index) => {
+        const isLast = index === children.length - 1;
+        const separator = isLast ? '└──' : '├──';
+        let name: string;
+        let childrensChildren: TreeNode[] = [];
 
-    let separator = '├──';
-    if (children.length === 1) {
-      separator = '└──';
-    }
+        if (child.type === 'file') {
+          name = child.base;
+          if (child.isIgnored) {
+            name += ' /fileIgnored';
+          }
+        } else {
+          name = child.name;
+          childrensChildren = child.children;
+          if (child.isEmpty) {
+            name += ' /emptyDirectory';
+          }
+          if (child.isIgnored) {
+            name += ' /directoryIgnored';
+          }
+        }
 
-    let levelsSpaces = '';
-    if (levels > 0) {
-      for (let i = 0; i < levels * 4; i += 1) {
-        levelsSpaces += ' ';
-      }
-      continuationPipeLevels.forEach((level) => {
-        const idx = level * 4;
-        levelsSpaces =
-          levelsSpaces.substring(0, idx) +
-          '│' +
-          levelsSpaces.substring(idx + 1);
-      });
-    }
-
-    const child = children[0];
-    let childrensChildren: TreeNode[];
-    let name: string;
-    if (child.type === 'file') {
-      name = child.base;
-      childrensChildren = [];
-      if (child.isIgnored) {
-        name += ' /fileIgnored';
-      }
-    } else {
-      name = child.name;
-      childrensChildren = child.children;
-      if (child.isEmpty) {
-        name += ' /emptyDirectory';
-      }
-      if (child.isIgnored) {
-        name += ' /directoryIgnored';
-      }
-    }
-
-    const childrensChildrenTree = childrenTree(childrensChildren, levels + 1, [
-      ...continuationPipeLevels,
-      ...(children.length > 1 && childrensChildren.length ? [levels] : []),
-    ]);
-    return (
-      `\n${levelsSpaces}${separator} ${name}` +
-      `${childrensChildrenTree}` +
-      `${childrenTree(children.slice(1), levels, continuationPipeLevels)}`
-    );
+        return (
+          `\n${prefix}${separator} ${name}` +
+          childrenTree(childrensChildren, `${prefix}${isLast ? ' ' : '│'}   `)
+        );
+      })
+      .join('');
   }
 
   if (!jsonTree || !(jsonTree.type === 'directory')) {

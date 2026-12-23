@@ -17,6 +17,15 @@ describe('Program:', () => {
     expect(() => run(exampleProjectPath, configFile)).not.toThrow();
   });
 
+  it('should build the ascii tree only when printing', () => {
+    const configFile = join(exampleProjectPath, 'conf.json');
+
+    expect(run(exampleProjectPath, configFile).asciiTree).toBeNull();
+    expect(
+      run(exampleProjectPath, configFile, { print: true }).asciiTree,
+    ).toContain('conf.json');
+  });
+
   it('should throw if config json path does not exist', () => {
     const configFile = 'thisdoesnotexist';
 
