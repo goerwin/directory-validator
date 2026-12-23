@@ -3,12 +3,14 @@
   "version": "1.6.1",
   "description": "CLI Tool to validate directory structures.",
   "type": "module",
+  "packageManager": "pnpm@12.30.1",
   "main": "dist/index.js",
   "bin": {
     "directory-validator": "dist/index.js"
   },
   "scripts": {
-    "build": "npm run clean && tsc && mkdir -p dist/resources && cp src/resources/* dist/resources",
+    "ci": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "build": "pnpm run clean && tsc && mkdir -p dist/resources && cp src/resources/* dist/resources",
     "clean": "rm -rf dist",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

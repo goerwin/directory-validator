@@ -10,16 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+  shared:
+    uses: goerwin/dotfiles/.github/workflows/shared-ci.yml@main
+    with:
+      runner: ubuntu-latest
+      run: pnpm install && pnpm run ci

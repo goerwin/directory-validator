@@ -4,7 +4,7 @@
     ".directoryvalidator.json",
     ".npmrc",
     ".nvmrc",
-    "package-lock.json",
+    "pnpm-lock.yaml",
     ".DS_Store"
   ],
   "ignoreDirs": ["node_modules", "**/dist", ".git", ".github"],
