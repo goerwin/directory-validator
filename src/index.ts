@@ -72,6 +72,10 @@ if (selectedOptions.init) {
   const dirPath = path.resolve(commanderProgram.args[0]);
 
   try {
+    if (!fs.statSync(dirPath, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error(`${dirPath} is not a directory`);
+    }
+
     const configPath =
       (selectedOptions.configFile as string) ||
       getDefaultConfigFilePath(dirPath);

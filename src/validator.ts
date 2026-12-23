@@ -84,19 +84,18 @@ function isNameValid(nameRule: string | RegExp, name: string) {
   const multimatchname = getMultimatchName(nameRule);
   if (multimatchname) {
     const { type, leftSide, rightSide } = multimatchname;
-    const rightSideIndexOf = name.lastIndexOf(rightSide);
+    const rightSideIndex = name.length - rightSide.length;
 
-    if (name.indexOf(leftSide) !== 0) {
+    // Both sides must match without overlapping each other
+    if (
+      rightSideIndex < leftSide.length ||
+      !name.startsWith(leftSide) ||
+      !name.endsWith(rightSide)
+    ) {
       return false;
     }
-    if (rightSideIndexOf + rightSide.length !== name.length) {
-      return false;
-    }
 
-    const filenameToValidate = name.substring(
-      leftSide.length,
-      rightSideIndexOf,
-    );
+    const filenameToValidate = name.slice(leftSide.length, rightSideIndex);
     if (filenameToValidate.length === 0 && type !== '*') {
       return false;
     }
@@ -197,7 +196,8 @@ export function run(
     paths: (string | RegExp)[],
     ruleIndices: number[],
   ) {
-    rule.name = getCorrectStringRegexp(rule.name);
+    // Don't modify the rule, errors print it as written in the config
+    const ruleName = getCorrectStringRegexp(rule.name);
 
     if (rule.type === 'file') {
       const dirFiles = getDirFiles(newFiles, paths);
@@ -208,10 +208,10 @@ export function run(
         let isFileValid: boolean;
 
         if (!rule.extension) {
-          isFileValid = isNameValid(rule.name, base);
+          isFileValid = isNameValid(ruleName, base);
         } else {
           isFileValid =
-            isNameValid(rule.name, name) &&
+            isNameValid(ruleName, name) &&
             isFileExtValid(
               getCorrectStringRegexp(rule.extension),
               ext.substring(1),
@@ -242,7 +242,7 @@ export function run(
 
     // Directory Rule
 
-    const dirPaths = [...paths, rule.name];
+    const dirPaths = [...paths, ruleName];
     const rules = rule.rules || [];
     const canBeEmpty = rules.every((el) => el.isOptional);
     const dirFiles = getDirFiles(newFiles, dirPaths, true);
@@ -274,7 +274,7 @@ export function run(
       throw getRuleError(rule, paths, ruleIndices);
     }
 
-    if (rule.name instanceof RegExp || getMultimatchName(rule.name)) {
+    if (ruleName instanceof RegExp || getMultimatchName(ruleName)) {
       // Only look for the nextDirName (no recursively) to form the new path.
       // So it case we have a file 'a/b/c/d.js', we only iterate on [...paths, 'a']
       const nextDirNames = new Set(

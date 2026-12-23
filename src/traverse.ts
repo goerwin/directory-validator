@@ -57,21 +57,12 @@ type GitignoreContext = {
   ig: Ignore;
 };
 
-function isFile(dirPath: string, relPath: string, name: string) {
+function getStats(filePath: string) {
   try {
     // Broken symlinks can make this throw so that's why the try/catch
-    return fs.statSync(path.join(dirPath, relPath, name)).isFile();
+    return fs.statSync(filePath, { bigint: true });
   } catch {
-    return false;
-  }
-}
-
-function isDirectory(dirPath: string, relPath: string, name: string) {
-  try {
-    // Broken symlinks can make this throw so that's why the try/catch
-    return fs.statSync(path.join(dirPath, relPath, name)).isDirectory();
-  } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -205,21 +196,31 @@ export function traverseTree(
   );
 }
 
-function readTree(dirPath: string): TraverseTree {
+function readTree(dirPath: string, parentDirIds: string[] = []): TraverseTree {
+  const files: string[] = [];
+  const dirs: Record<string, TraverseTree> = {};
+  const dirStats = getStats(dirPath);
+  const dirId = `${dirStats?.dev}:${dirStats?.ino}`;
+
+  // A symlink to a parent dir would be followed forever
+  if (parentDirIds.includes(dirId)) {
+    return { files, dirs };
+  }
+
   let entries: string[];
   try {
     entries = fs.readdirSync(dirPath);
   } catch {
-    return { files: [], dirs: {} };
+    return { files, dirs };
   }
 
-  const files: string[] = [];
-  const dirs: Record<string, TraverseTree> = {};
   entries.forEach((name) => {
-    if (isFile(dirPath, '', name)) {
+    const entryPath = path.join(dirPath, name);
+    const stats = getStats(entryPath);
+    if (stats?.isFile()) {
       files.push(name);
-    } else if (isDirectory(dirPath, '', name)) {
-      dirs[name] = readTree(path.join(dirPath, name));
+    } else if (stats?.isDirectory()) {
+      dirs[name] = readTree(entryPath, [...parentDirIds, dirId]);
     }
   });
 
@@ -304,11 +305,10 @@ export function generateJsonTree(
   return items
     .sort((item1, item2) => (item1.path < item2.path ? -1 : 1))
     .reduce<TreeNode[]>((result, item) => {
-      const relativefilepath = path.relative(rootPath, item.path);
-      const parentDir = path.dirname(relativefilepath);
+      const parentDir = path.dirname(item.path);
       const parentDirDirs = [
         rootPathName,
-        ...(parentDir === '.' ? [] : parentDir.split('/')),
+        ...(parentDir === '.' ? [] : parentDir.split(path.sep)),
       ];
       return childrenGenerator(item, parentDirDirs, parentDirDirs, result);
     }, [])[0];

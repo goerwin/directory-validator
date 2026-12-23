@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import type { TraverseResult, TraverseTree } from '../../traverse';
 import {
   generateAsciiTree,
   generateJsonTree,
+  traverse,
   traverseTree,
 } from '../../traverse';
 
@@ -231,9 +235,8 @@ describe('Traverse:', () => {
       },
     });
 
-    expect(
-      generateAsciiTree(process.cwd(), files)?.split('\n').slice(1),
-    ).toEqual([
+    expect(generateAsciiTree('/any/root', files)?.split('\n')).toEqual([
+      'root',
       '├── a',
       '│   ├── 1.txt',
       '│   └── b',
@@ -260,6 +263,28 @@ describe('Traverse:', () => {
     });
 
     expect(files).toHaveLength(names.length);
+  });
+
+  it('does not follow symlinks to a parent dir', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-validator-'));
+    onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+    ['a', 'b'].forEach((name) => {
+      fs.mkdirSync(path.join(root, name));
+      fs.writeFileSync(path.join(root, name, 'file.txt'), '');
+      fs.symlinkSync('..', path.join(root, name, 'up'), 'dir');
+    });
+    fs.symlinkSync('a', path.join(root, 'link'), 'dir');
+
+    const { files, dirs } = traverse(root);
+
+    expect(files.map((el) => el.path).sort()).toEqual(
+      ['a', 'b', 'link'].map((name) => path.join(name, 'file.txt')),
+    );
+    expect(dirs.filter((el) => el.isEmpty).map((el) => el.name)).toEqual([
+      'up',
+      'up',
+      'up',
+    ]);
   });
 
   it('builds a json tree rooted at the given rootPath name', () => {

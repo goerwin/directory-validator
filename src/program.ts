@@ -55,7 +55,10 @@ function getConfig(rulesPath: string): types.Config {
     }
   };
 
-  const parseCommonRules = (rules: types.Rules): types.Rules => {
+  const parseCommonRules = (
+    rules: types.Rules,
+    parentKeys: string[] = [],
+  ): types.Rules => {
     return rules.map((rule) => {
       if (rule.type === 'common') {
         let parsedRule = configJson.commonRules?.[rule.key] as
@@ -69,8 +72,16 @@ function getConfig(rulesPath: string): types.Config {
           );
         }
 
+        const keys = [...parentKeys, rule.key];
+        if (parentKeys.includes(rule.key)) {
+          throw new errors.ConfigJsonValidateError(
+            [['Common Rule Circular', keys.join(' -> ')]],
+            rulesPath,
+          );
+        }
+
         parsedRule = structuredClone(parsedRule);
-        parsedRule = parseCommonRules([parsedRule])[0] as types.Rule;
+        parsedRule = parseCommonRules([parsedRule], keys)[0] as types.Rule;
         parsedRule.isOptional =
           typeof parsedRule.isOptional === 'undefined'
             ? !!rule.isOptional
@@ -81,7 +92,7 @@ function getConfig(rulesPath: string): types.Config {
 
         return resolvedRule;
       } else if (rule.type === 'directory') {
-        rule.rules = parseCommonRules(rule.rules || []);
+        rule.rules = parseCommonRules(rule.rules || [], parentKeys);
       }
 
       return rule;

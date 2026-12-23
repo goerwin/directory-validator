@@ -96,6 +96,47 @@ describe('CLI:', () => {
     expect(status).toBe(1);
   });
 
+  it.each(['missing', 'file.txt'])(
+    'exits 1 when the target is not a directory: %s',
+    (target) => {
+      const dir = makeDir('badtarget');
+      makeFile(dir, 'file.txt');
+      const configFile = writeConfig('badtarget.json', { rules: [] });
+
+      const { status, stderr } = runCli(['-c', configFile, target], dir);
+      expect(status).toBe(1);
+      expect(stderr).toContain('is not a directory');
+    },
+  );
+
+  it('-p prints the same tree from another directory', () => {
+    const dir = makeDir('printcwd');
+    makeFile(makeDir('printcwd', 'src'), 'index.js');
+    const configFile = writeConfig('printcwd.json', { rules: [] });
+
+    const { stdout } = runCli(['-p', '-c', configFile, 'printcwd'], testRoot);
+    expect(stdout).toContain('printcwd\n└── src\n    └── index.js');
+    expect(stdout).toBe(runCli(['-p', '-c', configFile, '.'], dir).stdout);
+  });
+
+  it('exits 1 when a common rule references itself', () => {
+    const dir = makeDir('circular');
+    const rule = (name: string, key: string) => ({
+      type: 'directory',
+      name,
+      isOptional: true,
+      rules: [{ type: 'common', key }],
+    });
+    const configFile = writeConfig('circular.json', {
+      rules: [{ type: 'common', key: 'rule_a' }],
+      commonRules: { rule_a: rule('a', 'rule_b'), rule_b: rule('b', 'rule_a') },
+    });
+
+    const { status, stderr } = runCli(['-c', configFile, '.'], dir);
+    expect(status).toBe(1);
+    expect(stderr).toContain('rule_a -> rule_b -> rule_a');
+  });
+
   it('exits 1 when the config file is invalid', () => {
     const dir = makeDir('badconfig');
     makeFile(dir, 'package.json');

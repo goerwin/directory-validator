@@ -186,7 +186,39 @@ export function runFileTests() {
       });
     });
 
+    describe('Text around a pattern:', () => {
+      it.each([
+        ['*.json', 'a.js'],
+        ['*.test.js', 'main.js'],
+        ['a*a', 'a'],
+        ['ab*bc', 'abc'],
+        ['a[camelCase].js', 'a.js'],
+      ])('%s should not match %s', (name, file) => {
+        expect(() =>
+          run([file], [{ name, type: 'file', isOptional: true }]),
+        ).toThrowError(`${file}, was not validated`);
+      });
+
+      it.each([
+        ['*.json', 'a.json'],
+        ['*.json', '.json'],
+        ['*.js', 'a.js.js'],
+        ['a*a', 'aa'],
+        ['a*', 'a'],
+        ['*', 'a'],
+      ])('%s should match %s', (name, file) => {
+        expect(() => run([file], [{ name, type: 'file' }])).not.toThrow();
+      });
+    });
+
     describe('RegExp:', () => {
+      it('should show the rule as written when it fails', () => {
+        const rules: Rules = [{ name: '/foo.*/', type: 'file' }];
+
+        expect(() => run(['a.js'], rules)).toThrowError('"name":"/foo.*/"');
+        expect(rules).toEqual([{ name: '/foo.*/', type: 'file' }]);
+      });
+
       it('should validate filenames', () => {
         const files = ['./index.js', './package.map'];
 
