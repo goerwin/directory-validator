@@ -107,6 +107,7 @@ export function run(
     ignoreDirsGlob?: string;
     ignoreFilesGlob?: string;
     useGitIgnore?: boolean;
+    print?: boolean;
   } = {},
 ) {
   const { ignoreFiles, ignoreDirs, rules, useGitIgnore } =
@@ -145,9 +146,11 @@ export function run(
   );
 
   return {
-    asciiTree: generateAsciiTree(dirPath, [
-      ...files,
-      ...dirs.filter((el) => el.isIgnored || el.isEmpty),
-    ]),
+    asciiTree: options.print
+      ? generateAsciiTree(dirPath, [
+          ...files,
+          ...dirs.filter((el) => el.isIgnored || el.isEmpty),
+        ])
+      : null,
   };
 }

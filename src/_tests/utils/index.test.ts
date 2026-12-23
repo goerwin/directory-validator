@@ -3,7 +3,6 @@ import {
   bold,
   camelCase,
   dim,
-  groupBy,
   kebabCase,
   red,
   snakeCase,
@@ -87,32 +86,6 @@ describe('utils:', () => {
 
   it.each(cases)('snakeCase(%s)', (_input, _camel, _upper, _kebab, snake) => {
     expect(snakeCase(_input)).toBe(snake);
-  });
-
-  it('groupBy with function iteratee', () => {
-    const items = [
-      { group: 'a', value: 1 },
-      { group: 'b', value: 2 },
-      { group: 'a', value: 3 },
-    ];
-
-    expect(groupBy(items, (el) => el.group)).toEqual({
-      a: [items[0], items[2]],
-      b: [items[1]],
-    });
-  });
-
-  it('groupBy with property name iteratee', () => {
-    const items = [
-      { group: 'a', value: 1 },
-      { group: 'b', value: 2 },
-      { group: 'a', value: 3 },
-    ];
-
-    expect(groupBy(items, 'group')).toEqual({
-      a: [items[0], items[2]],
-      b: [items[1]],
-    });
   });
 
   it('red wraps in red ANSI codes', () => {

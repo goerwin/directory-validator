@@ -28,6 +28,15 @@ export function runFileTests() {
       );
     });
 
+    it('should throw if a required file is missing and there are no files', () => {
+      const configObject: Rules = [{ name: 'package.json', type: 'file' }];
+
+      expect(() => run([], configObject)).toThrowError('rulePath: rules[0]');
+      expect(() =>
+        run([], [{ name: 'package.json', type: 'file', isOptional: true }]),
+      ).not.toThrow();
+    });
+
     it('should throw if it has invalid files', () => {
       const files = ['./.gitignore', './package.json', 'extraneous.js'];
 

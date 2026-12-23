@@ -80,11 +80,12 @@ if (selectedOptions.init) {
       ignoreDirsGlob: selectedOptions.ignoreDirs,
       ignoreFilesGlob: selectedOptions.ignoreFiles,
       useGitIgnore: selectedOptions.gitignore,
+      print: selectedOptions.print,
     });
 
     console.log('Directory successfully validated!');
 
-    if (selectedOptions.print && results.asciiTree) {
+    if (results.asciiTree) {
       console.log(
         '\n',
         results.asciiTree

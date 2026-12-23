@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ValidatorRuleError } from '../../errors';
 import type { DirectoryRule, Rules } from '../../types';
@@ -259,6 +260,31 @@ export function runDirectoryTests() {
       expect(() => run(files, configObject)).not.toThrow();
     });
 
+    it('should require a recursive dir in every dir that matches a pattern', () => {
+      const getRules = (): Rules => [
+        {
+          name: '*',
+          type: 'directory',
+          rules: [
+            {
+              name: 'src',
+              type: 'directory',
+              isRecursive: true,
+              rules: [{ name: 'index.js', type: 'file' }],
+            },
+            { name: '*', type: 'file', isOptional: true },
+          ],
+        },
+      ];
+
+      expect(() =>
+        run(['p1/src/index.js', 'p2/src/index.js'], getRules()),
+      ).not.toThrow();
+      expect(() =>
+        run(['p1/src/index.js', 'p2/other.js'], getRules()),
+      ).toThrowError('rulePath: rules[0].rules[0]');
+    });
+
     describe('EmptyDirs:', () => {
       it('should validate empty dir has no rules', () => {
         const files: string[] = [];
@@ -305,6 +331,112 @@ export function runDirectoryTests() {
         expect(() => run(files, configObject, emptyDirs)).toThrowError(
           'src, was not validated',
         );
+      });
+
+      const dir = (
+        name: string,
+        rules: Rules = [],
+        options: Partial<DirectoryRule> = {},
+      ): DirectoryRule => ({ type: 'directory', name, rules, ...options });
+      const optional = { isOptional: true };
+
+      it.each<[string, string[], string[], () => Rules]>([
+        [
+          'only has empty dirs',
+          [],
+          ['T/A', 'T/B'],
+          () => [dir('T', [dir('A'), dir('B')])],
+        ],
+        [
+          'only has nested empty dirs',
+          [],
+          ['T/A/C'],
+          () => [dir('T', [dir('A', [dir('C')])])],
+        ],
+        ['has no rules and an empty dir', [], ['T/A'], () => [dir('T')]],
+        [
+          'has no rules, a file and an empty dir',
+          ['T/a.js'],
+          ['T/A'],
+          () => [dir('T')],
+        ],
+        [
+          'matches a pattern and has an empty dir',
+          [],
+          ['T/A'],
+          () => [dir('*', [dir('A')])],
+        ],
+        [
+          'has an empty dir that matches a pattern',
+          [],
+          ['T/A'],
+          () => [dir('T', [dir('*')])],
+        ],
+        [
+          'has an empty dir that matches a pattern and a dir with files',
+          ['T/B/b.js'],
+          ['T/A'],
+          () => [dir('T', [dir('*')])],
+        ],
+        [
+          'is recursive and has empty dirs',
+          [],
+          ['T/A', 'T/T/A'],
+          () => [dir('T', [dir('A', [], optional)], { isRecursive: true })],
+        ],
+        [
+          'is empty and all its rules are optional',
+          [],
+          ['T'],
+          () => [dir('T', [dir('A', [], optional)])],
+        ],
+        [
+          'is empty, matches a pattern and all its rules are optional',
+          ['B/A/a.js'],
+          ['T'],
+          () => [dir('*', [dir('A', [], optional)])],
+        ],
+        [
+          'is empty and another matching rule requires contents',
+          ['B/A/a.js'],
+          ['T'],
+          () => [dir('T'), dir('*', [dir('A')])],
+        ],
+      ])('should validate if dir %s', (_, files, emptyDirs, getRules) => {
+        expect(() => run(files, getRules(), emptyDirs)).not.toThrow();
+      });
+
+      it.each<[string, string[], string[], () => Rules, string]>([
+        [
+          'a required dir is missing next to an empty one',
+          [],
+          ['T/A'],
+          () => [dir('T', [dir('A'), dir('B')])],
+          'rulePath: rules[0].rules[1]',
+        ],
+        [
+          'a required file is missing next to an empty dir',
+          [],
+          ['T/A'],
+          () => [dir('T', [{ type: 'file', name: 'a.js' }, dir('A')])],
+          'rulePath: rules[0].rules[0]',
+        ],
+        [
+          'the dir is missing',
+          [],
+          ['B'],
+          () => [dir('B'), dir('T', [dir('A')])],
+          'rulePath: rules[1]',
+        ],
+        [
+          'a nested empty dir is not in the rules',
+          [],
+          ['T/A', 'T/X'],
+          () => [dir('T', [dir('A')])],
+          `${join('T', 'X')}, was not validated`,
+        ],
+      ])('should throw if %s', (_, files, emptyDirs, getRules, message) => {
+        expect(() => run(files, getRules(), emptyDirs)).toThrowError(message);
       });
     });
 

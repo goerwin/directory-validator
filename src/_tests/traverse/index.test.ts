@@ -220,6 +220,48 @@ describe('Traverse:', () => {
     expect(asciiTree).not.toContain('keep.txt /fileIgnored');
   });
 
+  it('draws the connectors of nested siblings in the ascii tree', () => {
+    const { files } = traverseTree({
+      files: ['z.txt'],
+      dirs: {
+        a: {
+          files: ['1.txt'],
+          dirs: { b: { files: ['2.txt', '3.txt'], dirs: {} } },
+        },
+      },
+    });
+
+    expect(
+      generateAsciiTree(process.cwd(), files)?.split('\n').slice(1),
+    ).toEqual([
+      '├── a',
+      '│   ├── 1.txt',
+      '│   └── b',
+      '│       ├── 2.txt',
+      '│       └── 3.txt',
+      '└── z.txt',
+    ]);
+  });
+
+  it('renders many files in the same folder', () => {
+    const names = Array.from({ length: 13_000 }, (_, i) => `${i}.txt`);
+    const { files } = traverseTree({ files: names, dirs: {} });
+
+    const asciiTree = generateAsciiTree(process.cwd(), files);
+
+    expect(asciiTree?.split('\n')).toHaveLength(names.length + 1);
+  });
+
+  it('traverses a huge number of files in the same subfolder', () => {
+    const names = Array.from({ length: 200_000 }, (_, i) => `${i}.txt`);
+    const { files } = traverseTree({
+      files: [],
+      dirs: { sub: { files: names, dirs: {} } },
+    });
+
+    expect(files).toHaveLength(names.length);
+  });
+
   it('builds a json tree rooted at the given rootPath name', () => {
     const { files, dirs } = traverseTree({
       files: ['keep.txt'],
