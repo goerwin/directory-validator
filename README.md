@@ -6,9 +6,13 @@ CLI to validate that a directory matches a set of file and folder rules.
 
 ## Installation
 
+Requires Node.js 26+.
+
 ```
-$ npm install directory-validator
+$ npm install -g directory-validator
 ```
+
+Or run it without installing: `npx directory-validator .`
 
 ## Usage
 
@@ -28,17 +32,17 @@ The process exits with code `0` when the directory is valid and `1` when validat
 
 ### CLI Options
 
-| Option                       | Description                                                       |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `<dirPath>`                  | Directory to validate (needed unless using `--init`)              |
-| `-i, --init`                 | Create a `.directoryvalidator.json` file in the current directory |
-| `-p, --print`                | Print the validated directory structure                           |
-| `-f, --ignore-files <files>` | Ignore files by glob, eg: `-f "*.js"`                             |
-| `-d, --ignore-dirs <dirs>`   | Ignore directories by glob, eg: `-d "**/tests"`                   |
-| `-g, --gitignore`            | Respect `.gitignore` files                                        |
-| `-c, --config-file <path>`   | Path to the configuration file                                    |
-| `-V, --version`              | Print the version                                                 |
-| `-h, --help`                 | Show help                                                         |
+| Option                       | Description                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `<dirPath>`                  | Directory to validate (needed unless using `--init`)                                           |
+| `-i, --init`                 | Create a `.directoryvalidator.json` file in the current directory (overwrites an existing one) |
+| `-p, --print`                | Print the validated directory structure                                                        |
+| `-f, --ignore-files <files>` | Ignore files by glob, eg: `-f "*.js"`                                                          |
+| `-d, --ignore-dirs <dirs>`   | Ignore directories by glob, eg: `-d "**/tests"`                                                |
+| `-g, --gitignore`            | Respect `.gitignore` files                                                                     |
+| `-c, --config-file <path>`   | Path to the configuration file                                                                 |
+| `-V, --version`              | Print the version                                                                              |
+| `-h, --help`                 | Show help                                                                                      |
 
 ## Configuration
 
@@ -79,7 +83,7 @@ The process exits with code `0` when the directory is valid and `1` when validat
 }
 ```
 
-If `-c` / `--config-file` is omitted, the tool looks for `.directoryvalidator.json` in the target directory, then in each parent directory up to the home directory.
+If `-c` / `--config-file` is omitted, the tool looks for `.directoryvalidator.json` in the target directory, then in each parent directory up to the home directory (or the filesystem root, if outside of it).
 
 ### Rules
 
@@ -150,7 +154,7 @@ For example, `{ "name": "index.js", "type": "file" }` and `{ "name": "[camelCase
 }
 ```
 
-The same globs can be passed on the CLI with `-f` / `-d`.
+Globs can also be passed on the CLI with `-f` / `-d`. They replace the config's `ignoreFiles` / `ignoreDirs` instead of adding to them.
 
 When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Disabled by default.
 
@@ -164,7 +168,3 @@ git push --follow-tags
 ```
 
 `npm version` updates `package.json`, commits the change and creates the matching `v*` tag.
-
-## Contributing
-
-Requires Node.js 26+. `npm test`, `npm run lint`, `npm run build`.
