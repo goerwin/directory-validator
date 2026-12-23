@@ -160,7 +160,7 @@ When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or belo
 
 ## Publishing
 
-Pushing a version tag (e.g. `v1.6.1`) publishes the package to npm through GitHub Actions. From an up-to-date `main` with no uncommitted changes:
+Pushing a version tag (e.g. `v1.6.1`) publishes the package to npm through GitHub Actions, then creates a GitHub release with notes from the `feat` and `fix` commits. From an up-to-date `main` with no uncommitted changes:
 
 ```sh
 npm version patch # or minor, major
