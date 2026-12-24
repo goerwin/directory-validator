@@ -18,6 +18,7 @@ export type TraversedDir = {
 };
 
 export type TraverseOptions = {
+  /** Globs relative to the traversed dir, same for ignoreDirs */
   ignoreFiles?: string[];
   ignoreDirs?: string[];
   useGitIgnore?: boolean;
@@ -30,7 +31,8 @@ export type TraverseResult = {
 
 export type TraverseTree = {
   files: string[];
-  dirs: Record<string, TraverseTree>;
+  /** Functions are only called for non ignored dirs */
+  dirs: Record<string, TraverseTree | (() => TraverseTree)>;
   gitignore?: string;
 };
 
@@ -51,6 +53,11 @@ export type TreeNode =
       isEmpty: boolean;
       children: TreeNode[];
     };
+
+type IgnoreOptions = {
+  isDirIgnored: (relPath: string) => boolean;
+  useGitIgnore: boolean;
+};
 
 type GitignoreContext = {
   base: string;
@@ -100,15 +107,21 @@ function isGitignored(relPosixPath: string, contexts: GitignoreContext[]) {
   return false;
 }
 
+function getDirGlobMatcher(globs: string[] = []) {
+  const patterns = globs.map((el) => path.normalize(el));
+  // With the trailing slash, globs like 'dir/**' match the dir itself
+  return (relPath: string) =>
+    patterns.some((el) => path.matchesGlob(`${relPath}/`, el));
+}
+
 function walkTree(
   tree: TraverseTree,
   relPath: string,
   relPosixPath: string,
-  ignoreFiles: Set<string>,
-  ignoreDirs: Set<string>,
-  useGitIgnore: boolean,
+  ignoreOptions: IgnoreOptions,
   gitignoreContexts: GitignoreContext[],
 ): TraverseResult {
+  const { isDirIgnored, useGitIgnore } = ignoreOptions;
   const files: TraversedFile[] = [];
   const dirs: TraversedDir[] = [];
 
@@ -123,43 +136,44 @@ function walkTree(
       base: parsed.base,
       ext: parsed.ext,
       path: childRelPath,
-      isIgnored:
-        ignoreFiles.has(childRelPath) ||
-        isGitignored(childRelPosixPath, gitignoreContexts),
+      isIgnored: isGitignored(childRelPosixPath, gitignoreContexts),
     });
   });
 
   Object.keys(tree.dirs).forEach((name) => {
-    const childTree = tree.dirs[name];
     const childRelPath = path.normalize(path.join(relPath, name));
     const childRelPosixPath =
       relPosixPath === '.' ? name : `${relPosixPath}/${name}`;
 
     const isIgnored =
-      ignoreDirs.has(childRelPath) ||
+      isDirIgnored(childRelPath) ||
       isGitignored(`${childRelPosixPath}/`, gitignoreContexts);
+
+    if (isIgnored) {
+      dirs.push({ name, path: childRelPath, isIgnored, isEmpty: false });
+      return;
+    }
+
+    const child = tree.dirs[name];
+    const childTree = typeof child === 'function' ? child() : child;
     const isEmpty =
       childTree.files.length === 0 && Object.keys(childTree.dirs).length === 0;
 
     dirs.push({ name, path: childRelPath, isIgnored, isEmpty });
 
-    if (!isIgnored) {
-      const childContexts = useGitIgnore
-        ? loadGitignoreContexts(childTree, childRelPosixPath, gitignoreContexts)
-        : gitignoreContexts;
-      const childResult = walkTree(
-        childTree,
-        childRelPath,
-        childRelPosixPath,
-        ignoreFiles,
-        ignoreDirs,
-        useGitIgnore,
-        childContexts,
-      );
-      // Spreading into push() overflows the stack with many elements
-      for (const file of childResult.files) files.push(file);
-      for (const dir of childResult.dirs) dirs.push(dir);
-    }
+    const childContexts = useGitIgnore
+      ? loadGitignoreContexts(childTree, childRelPosixPath, gitignoreContexts)
+      : gitignoreContexts;
+    const childResult = walkTree(
+      childTree,
+      childRelPath,
+      childRelPosixPath,
+      ignoreOptions,
+      childContexts,
+    );
+    // Spreading into push() overflows the stack with many elements
+    for (const file of childResult.files) files.push(file);
+    for (const dir of childResult.dirs) dirs.push(dir);
   });
 
   return { files, dirs };
@@ -167,19 +181,8 @@ function walkTree(
 
 export function traverseTree(
   tree: TraverseTree,
-  options: TraverseOptions = {},
+  options: Omit<TraverseOptions, 'ignoreFiles'> = {},
 ): TraverseResult {
-  const ignoreFiles = new Set(
-    (options.ignoreFiles || []).map((el) => path.normalize(el)),
-  );
-  const ignoreDirs = new Set(
-    (options.ignoreDirs || []).map((el) => {
-      const normalized = path.normalize(el);
-      return normalized[normalized.length - 1] === '/'
-        ? normalized.substring(0, normalized.length - 1)
-        : normalized;
-    }),
-  );
   const useGitIgnore = !!options.useGitIgnore;
   const gitignoreContexts = useGitIgnore
     ? loadGitignoreContexts(tree, '.', [])
@@ -189,16 +192,21 @@ export function traverseTree(
     tree,
     '',
     '.',
-    ignoreFiles,
-    ignoreDirs,
-    useGitIgnore,
+    {
+      isDirIgnored: getDirGlobMatcher(options.ignoreDirs),
+      useGitIgnore,
+    },
     gitignoreContexts,
   );
 }
 
-function readTree(dirPath: string, parentDirIds: string[] = []): TraverseTree {
+function readTree(
+  dirPath: string,
+  useGitIgnore: boolean,
+  parentDirIds: string[] = [],
+): TraverseTree {
   const files: string[] = [];
-  const dirs: Record<string, TraverseTree> = {};
+  const dirs: TraverseTree['dirs'] = {};
   const dirStats = getStats(dirPath);
   const dirId = `${dirStats?.dev}:${dirStats?.ino}`;
 
@@ -207,36 +215,72 @@ function readTree(dirPath: string, parentDirIds: string[] = []): TraverseTree {
     return { files, dirs };
   }
 
-  let entries: string[];
+  let entries: fs.Dirent[];
   try {
-    entries = fs.readdirSync(dirPath);
+    entries = fs.readdirSync(dirPath, { withFileTypes: true });
   } catch {
     return { files, dirs };
   }
 
-  entries.forEach((name) => {
-    const entryPath = path.join(dirPath, name);
-    const stats = getStats(entryPath);
-    if (stats?.isFile()) {
-      files.push(name);
-    } else if (stats?.isDirectory()) {
-      dirs[name] = readTree(entryPath, [...parentDirIds, dirId]);
+  entries.forEach((entry) => {
+    const entryPath = path.join(dirPath, entry.name);
+    const target = entry.isSymbolicLink() ? getStats(entryPath) : entry;
+    if (target?.isFile()) {
+      files.push(entry.name);
+    } else if (target?.isDirectory()) {
+      dirs[entry.name] = () =>
+        readTree(entryPath, useGitIgnore, [...parentDirIds, dirId]);
     }
   });
 
-  const gitignorePath = path.join(dirPath, '.gitignore');
-  const gitignore = fs.existsSync(gitignorePath)
-    ? fs.readFileSync(gitignorePath, 'utf8')
-    : undefined;
+  const gitignore =
+    useGitIgnore && files.includes('.gitignore')
+      ? fs.readFileSync(path.join(dirPath, '.gitignore'), 'utf8')
+      : undefined;
 
   return { files, dirs, gitignore };
 }
 
+function getIgnoredFiles(
+  dirPath: string,
+  globs: string[],
+  dirs: TraversedDir[],
+): Set<string> {
+  const ignoredDirs = new Set(
+    dirs.filter((el) => el.isIgnored).map((el) => el.path),
+  );
+  const getRelPath = (el: fs.Dirent) =>
+    path.relative(dirPath, path.join(el.parentPath, el.name));
+
+  return new Set(
+    fs
+      .globSync(globs, {
+        cwd: dirPath,
+        withFileTypes: true,
+        // Don't read the ignored dirs
+        exclude: (el) => ignoredDirs.has(getRelPath(el)),
+      })
+      .map(getRelPath),
+  );
+}
+
 export function traverse(
   dirPath: string,
-  options: TraverseOptions = {},
+  { ignoreFiles = [], ...options }: TraverseOptions = {},
 ): TraverseResult {
-  return traverseTree(readTree(dirPath), options);
+  const { files, dirs } = traverseTree(
+    readTree(dirPath, !!options.useGitIgnore),
+    options,
+  );
+  const ignoredFiles = getIgnoredFiles(dirPath, ignoreFiles, dirs);
+
+  return {
+    files: files.map((el) => ({
+      ...el,
+      isIgnored: el.isIgnored || ignoredFiles.has(el.path),
+    })),
+    dirs,
+  };
 }
 
 export function generateJsonTree(

@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { TraverseResult, TraverseTree } from '../../traverse';
 import {
   generateAsciiTree,
@@ -14,6 +14,12 @@ const fileByPath = (result: TraverseResult, filePath: string) =>
   result.files.find((el) => el.path === filePath);
 const dirByPath = (result: TraverseResult, dirPath: string) =>
   result.dirs.find((el) => el.path === dirPath);
+
+function makeTmpDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-validator-'));
+  onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 describe('Traverse:', () => {
   it('lists files and dirs with their metadata', () => {
@@ -66,16 +72,40 @@ describe('Traverse:', () => {
     ]);
   });
 
-  it('marks files matched by ignoreFiles', () => {
-    const tree: TraverseTree = {
-      files: ['keep.txt', 'skip.test.js'],
-      dirs: {},
-    };
+  it.each([
+    [['skip.test.js'], ['skip.test.js']],
+    [['./skip.test.js'], ['skip.test.js']],
+    [['**/*.test.js'], ['a/skip.test.js', 'skip.test.js']],
+    [
+      ['**/.*', '*.txt'],
+      ['.env', '.github/.env', 'keep.txt'],
+    ],
+  ])('marks files matched by ignoreFiles %j', (ignoreFiles, expected) => {
+    const root = makeTmpDir();
+    [
+      '.env',
+      '.github/.env',
+      '.github/ci.yml',
+      'a/skip.test.js',
+      'keep.txt',
+      'node_modules/skip.test.js',
+      'skip.test.js',
+    ].forEach((file) => {
+      fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), '');
+    });
 
-    const result = traverseTree(tree, { ignoreFiles: ['skip.test.js'] });
+    const { files } = traverse(root, {
+      ignoreFiles,
+      ignoreDirs: ['node_modules'],
+    });
 
-    expect(fileByPath(result, 'keep.txt')?.isIgnored).toBe(false);
-    expect(fileByPath(result, 'skip.test.js')?.isIgnored).toBe(true);
+    expect(
+      files
+        .filter((el) => el.isIgnored)
+        .map((el) => el.path)
+        .sort(),
+    ).toEqual(expected.map((el) => path.normalize(el)));
   });
 
   it('marks dirs matched by ignoreDirs and prunes them', () => {
@@ -103,6 +133,47 @@ describe('Traverse:', () => {
     const result = traverseTree(tree, { ignoreDirs: ['dist/'] });
 
     expect(dirByPath(result, 'dist')?.isIgnored).toBe(true);
+  });
+
+  it.each([
+    ['dist', ['dist']],
+    ['./dist', ['dist']],
+    ['dist/**', ['dist']],
+    ['**/dist', ['dist', 'src/dist']],
+    ['src/*', ['src/dist', 'src/lib']],
+    ['{dist,src/lib}', ['dist', 'src/lib']],
+  ])('ignores dirs with the glob %s', (glob, expected) => {
+    const dir = (dirs: TraverseTree['dirs'] = {}): TraverseTree => ({
+      files: ['a.js'],
+      dirs,
+    });
+    const tree = dir({
+      dist: dir(),
+      src: dir({ dist: dir(), lib: dir() }),
+    });
+
+    const { dirs } = traverseTree(tree, { ignoreDirs: [glob] });
+
+    expect(dirs.filter((el) => el.isIgnored).map((el) => el.path)).toEqual(
+      expected.map((el) => path.normalize(el)),
+    );
+  });
+
+  it('does not read ignored dirs', () => {
+    const readDir = vi.fn(() => ({ files: ['a.js'], dirs: {} }));
+    const tree: TraverseTree = {
+      gitignore: 'build/',
+      files: [],
+      dirs: { node_modules: readDir, build: readDir, src: readDir },
+    };
+
+    const { files } = traverseTree(tree, {
+      ignoreDirs: ['node_modules'],
+      useGitIgnore: true,
+    });
+
+    expect(readDir).toHaveBeenCalledTimes(1);
+    expect(files.map((el) => el.path)).toEqual([path.join('src', 'a.js')]);
   });
 
   it('does not ignore anything by default', () => {
@@ -266,8 +337,7 @@ describe('Traverse:', () => {
   });
 
   it('does not follow symlinks to a parent dir', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-validator-'));
-    onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+    const root = makeTmpDir();
     ['a', 'b'].forEach((name) => {
       fs.mkdirSync(path.join(root, name));
       fs.writeFileSync(path.join(root, name, 'file.txt'), '');

@@ -1,4 +1,4 @@
-import { globSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';
 import * as errors from './errors.ts';
 import schema from './resources/schema.json' with { type: 'json' };
@@ -124,29 +124,10 @@ export function run(
   const { ignoreFiles, ignoreDirs, rules, useGitIgnore } =
     getConfig(configPath);
 
-  let ignoreFilesGlob: string | undefined;
-  if (ignoreFiles && ignoreFiles.length > 0) {
-    ignoreFilesGlob = `{${[ignoreFiles[0], ...ignoreFiles].join(',')}}`;
-  }
-
-  ignoreFilesGlob = options.ignoreFilesGlob || ignoreFilesGlob;
-  const newIgnoreFiles = ignoreFilesGlob
-    ? globSync(ignoreFilesGlob, { cwd: dirPath })
-    : [];
-
-  // Ignore Dirs
-  let ignoreDirsGlob: string | undefined;
-  if (ignoreDirs && ignoreDirs.length > 0) {
-    ignoreDirsGlob = `{${[ignoreDirs[0], ...ignoreDirs].join(',')}}`;
-  }
-  ignoreDirsGlob = options.ignoreDirsGlob || ignoreDirsGlob;
-  const newIgnoreDirs = ignoreDirsGlob
-    ? globSync(ignoreDirsGlob, { cwd: dirPath })
-    : [];
-
+  const { ignoreFilesGlob, ignoreDirsGlob } = options;
   const { files, dirs } = traverse(dirPath, {
-    ignoreFiles: newIgnoreFiles,
-    ignoreDirs: newIgnoreDirs,
+    ignoreFiles: ignoreFilesGlob ? [ignoreFilesGlob] : ignoreFiles,
+    ignoreDirs: ignoreDirsGlob ? [ignoreDirsGlob] : ignoreDirs,
     useGitIgnore: !!(options.useGitIgnore || useGitIgnore),
   });
 
