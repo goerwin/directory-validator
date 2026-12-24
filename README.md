@@ -89,6 +89,11 @@ If `-c` / `--config-file` is omitted, the tool looks for `.directoryvalidator.js
 
 `rules` is an array of file, directory, or common rules. Every file and directory must match at least one rule. If several rules match the same path, they all pass.
 
+- If the top-level `rules` is empty, everything is allowed.
+- Directories with only ignored contents don't need to match a rule.
+- Symlinks are followed. Broken ones count as files, and the ones that point to a parent directory count as empty directories.
+- Validation fails if a directory can't be read, unless it's ignored.
+
 #### File
 
 - `type` (required): `"file"`
@@ -121,11 +126,11 @@ Reusable file or directory rules, defined in `commonRules`. Keys must start with
 
 - `type` (required): `"common"`
 - `key` (required): a key in `commonRules`
-- `isOptional` (optional, default `false`): allow the referenced rule to be absent
+- `isOptional` (optional, default `false`): allow the referenced rule to be absent. Ignored if the rule in `commonRules` sets its own `isOptional`.
 
 ### Name patterns
 
-`name` (and `extension`) can be a string or a RegExp. In JSON, wrap a RegExp in `/.../`.
+`name` (and `extension`) can be a string or a RegExp. In JSON, wrap a RegExp in `/.../`. It can match any part of the name, so use `^` and `$` to match all of it.
 
 Special string tokens, which can be combined: `[camelCase]`, `[UPPERCASE]` (words can be separated with `_`), `[dash-case]`, `[snake_case]`, `*`.
 
@@ -137,10 +142,10 @@ Special string tokens, which can be combined: `[camelCase]`, `[UPPERCASE]` (word
 ".[dash-case].jpg"
 "*.png"
 "*.test.*"
-"/index.(js|ts)/"
+"/^index\\.(js|ts)$/"
 ```
 
-`extension` examples: `"js"`, `"png"`, `"/(png|jpg|gif)/"`.
+`extension` examples: `"js"`, `"png"`, `"/^(png|jpg|gif)$/"`.
 
 For example, `{ "name": "index.js", "type": "file" }` and `{ "name": "[camelCase].js", "type": "file" }` both match `index.js`.
 
