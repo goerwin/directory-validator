@@ -35,7 +35,19 @@ esac
 
 # Preview: run the commands of release.yml on a temporary clone
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+releasing=
+
+cleanup() {
+  rm -rf "$tmp"
+  [ -n "$releasing" ] || return 0
+  # The push failed: undo the version commit and tag so it can run again
+  git tag -d "$version" > /dev/null 2>&1 || true
+  git reset --quiet --keep "$head"
+  echo "Error: pushing $version failed, the local version commit and tag were undone. Run it again" >&2
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
 git clone --quiet . "$tmp/repo"
 git -C "$tmp/repo" remote set-url origin "$(git config --get remote.origin.url)"
 
@@ -67,6 +79,8 @@ case $answer in
 esac
 
 [ "$(git rev-parse HEAD)" = "$head" ] || fail "main changed after the preview, run it again"
+releasing=1
 npm version "$bump" --ignore-scripts > /dev/null
 git push --atomic origin main "$version"
+releasing=
 echo "Pushed $version, the release workflow will publish it"
