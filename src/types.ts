@@ -19,12 +19,6 @@ export interface CommonRule {
   isOptional?: boolean;
 }
 
-export interface ValidatableFile {
-  path: string;
-  isGood: boolean;
-  isValidated: boolean;
-}
-
 export type Rule = FileRule | DirectoryRule | CommonRule;
 export type Rules = Rule[];
 

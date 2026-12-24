@@ -285,6 +285,77 @@ export function runDirectoryTests() {
       ).toThrowError('rulePath: rules[0].rules[0]');
     });
 
+    it.each(['*', '[camelCase]', '/^src$/'])(
+      'should apply the rules of a recursive dir named %s to nested dirs',
+      (name) => {
+        const rules: Rules = [
+          {
+            name,
+            type: 'directory',
+            isRecursive: true,
+            rules: [{ name: 'index.js', type: 'file' }],
+          },
+        ];
+
+        expect(() =>
+          run(['src/index.js', 'src/src/index.js'], rules),
+        ).not.toThrow();
+        expect(() => run(['src/index.js', 'src/src/a.js'], rules)).toThrowError(
+          'rule did not passed at: ./src/src',
+        );
+      },
+    );
+
+    it('should validate many dirs quickly', () => {
+      const names = Array.from({ length: 5 }, (_, i) => `file${i}.js`);
+      const files = Array.from({ length: 2_000 }, (_, i) =>
+        names.map((name) => `dir${i}/${name}`),
+      ).flat();
+      const rules: Rules = [
+        {
+          name: '*',
+          type: 'directory',
+          rules: names.map((name) => ({ name, type: 'file' })),
+        },
+      ];
+
+      expect(() => run(files, rules)).not.toThrow();
+    });
+
+    describe('Dirs with only ignored contents:', () => {
+      const getRules = (options: Partial<DirectoryRule> = {}): Rules => [
+        { name: 'a', type: 'directory', ...options },
+      ];
+
+      it('should satisfy a required rule', () => {
+        expect(() => run([], getRules(), [], ['a'])).not.toThrow();
+        expect(() => run([], getRules(), [], ['a', 'a/b'])).not.toThrow();
+        expect(() =>
+          run(
+            [],
+            getRules({ rules: [{ name: 'b', type: 'directory' }] }),
+            [],
+            ['a', 'a/b'],
+          ),
+        ).not.toThrow();
+      });
+
+      it('should throw if the rule requires contents', () => {
+        const rules = getRules({ rules: [{ name: 'x.js', type: 'file' }] });
+
+        expect(() => run([], rules, [], ['a'])).toThrowError('rules[0]');
+      });
+
+      it('should not need to match a rule', () => {
+        const rules = getRules({
+          isOptional: true,
+          rules: [{ name: 'x.js', type: 'file' }],
+        });
+
+        expect(() => run([], rules, [], ['a', 'other'])).not.toThrow();
+      });
+    });
+
     describe('EmptyDirs:', () => {
       it('should validate empty dir has no rules', () => {
         const files: string[] = [];

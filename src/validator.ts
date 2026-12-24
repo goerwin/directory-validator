@@ -13,6 +13,26 @@ function getCorrectStringRegexp(name: string | RegExp) {
   return name;
 }
 
+type ValidatableFile = {
+  path: string;
+  base: string;
+  name: string;
+  /** Without the dot */
+  ext: string;
+  isGood: boolean;
+};
+
+type ValidatableDir = {
+  path: string;
+  name: string;
+  files: ValidatableFile[];
+  dirs: Map<string, ValidatableDir>;
+  isEmpty: boolean;
+  /** Has files or empty dirs at any level, without counting ignored ones */
+  hasContent: boolean;
+  isGood: boolean;
+};
+
 function getMultimatchName(nameRule: string) {
   const specialNames: types.SpecialName[] = [
     '[camelCase]',
@@ -49,41 +69,19 @@ function getMultimatchName(nameRule: string) {
   );
 }
 
-function isInDir(
-  dirSegments: string[],
-  paths: (string | RegExp)[],
-  isRecursive: boolean,
-) {
-  const parentPaths = paths.slice(1);
-
-  const isDepthValid = isRecursive
-    ? dirSegments.length >= parentPaths.length
-    : dirSegments.length === parentPaths.length;
-
-  return (
-    isDepthValid &&
-    parentPaths.every((el, i) => isNameValid(el, dirSegments[i]))
-  );
-}
-
-function getDirFiles(
-  files: types.ValidatableFile[],
-  paths: (string | RegExp)[],
-  isRecursive = false,
-) {
-  return files.filter((el) =>
-    isInDir(el.path.split(path.sep).slice(0, -1), paths, isRecursive),
-  );
-}
-
-function isNameValid(nameRule: string | RegExp, name: string) {
+function getNameMatcher(rawNameRule: string | RegExp) {
+  const nameRule = getCorrectStringRegexp(rawNameRule);
   if (nameRule instanceof RegExp) {
-    return nameRule.test(name);
+    return (name: string) => nameRule.test(name);
   }
 
   const multimatchname = getMultimatchName(nameRule);
-  if (multimatchname) {
-    const { type, leftSide, rightSide } = multimatchname;
+  if (!multimatchname) {
+    return (name: string) => name === nameRule;
+  }
+
+  const { type, leftSide, rightSide } = multimatchname;
+  return (name: string) => {
     const rightSideIndex = name.length - rightSide.length;
 
     // Both sides must match without overlapping each other
@@ -95,43 +93,79 @@ function isNameValid(nameRule: string | RegExp, name: string) {
       return false;
     }
 
-    const filenameToValidate = name.slice(leftSide.length, rightSideIndex);
-    if (filenameToValidate.length === 0 && type !== '*') {
+    const nameToValidate = name.slice(leftSide.length, rightSideIndex);
+    if (nameToValidate.length === 0 && type !== '*') {
       return false;
     }
 
     switch (type) {
       case '[camelCase]':
-        return camelCase(filenameToValidate) === filenameToValidate;
+        return camelCase(nameToValidate) === nameToValidate;
       case '[UPPERCASE]':
-        return upperCase(filenameToValidate) === filenameToValidate;
+        return upperCase(nameToValidate) === nameToValidate;
       case '[dash-case]':
-        return kebabCase(filenameToValidate) === filenameToValidate;
+        return kebabCase(nameToValidate) === nameToValidate;
       case '[snake_case]':
-        return snakeCase(filenameToValidate) === filenameToValidate;
+        return snakeCase(nameToValidate) === nameToValidate;
       case '*':
         return true;
       default:
         return false;
     }
-  }
-
-  return nameRule === name;
+  };
 }
 
-function isFileExtValid(fileExtRule: string | RegExp, ext: string) {
-  if (fileExtRule instanceof RegExp) {
-    return fileExtRule.test(ext);
+function getFileMatcher(rule: types.FileRule) {
+  const isNameValid = getNameMatcher(rule.name);
+  if (!rule.extension) {
+    return (file: ValidatableFile) => isNameValid(file.base);
   }
-  return fileExtRule === ext;
+
+  const extension = getCorrectStringRegexp(rule.extension);
+  return (file: ValidatableFile) =>
+    isNameValid(file.name) &&
+    (extension instanceof RegExp
+      ? extension.test(file.ext)
+      : extension === file.ext);
 }
 
-function getValidatableFiles(files: string[]): types.ValidatableFile[] {
-  return files.map((el) => ({
-    path: path.normalize(el),
+function createDir(dirPath: string, name: string): ValidatableDir {
+  return {
+    path: dirPath,
+    name,
+    files: [],
+    dirs: new Map(),
+    isEmpty: false,
+    hasContent: false,
     isGood: false,
-    isValidated: false,
-  }));
+  };
+}
+
+/** Gets the dirs from the root to the given one, creating the missing ones */
+function getDirChain(root: ValidatableDir, dirPath: string) {
+  const chain = [root];
+  if (dirPath === '.') {
+    return chain;
+  }
+
+  dirPath.split(path.sep).forEach((name) => {
+    const parent = chain[chain.length - 1];
+    let dir = parent.dirs.get(name);
+    if (!dir) {
+      dir = createDir(path.join(parent.path, name), name);
+      parent.dirs.set(name, dir);
+    }
+    chain.push(dir);
+  });
+  return chain;
+}
+
+function markAllAsGood(dir: ValidatableDir) {
+  dir.isGood = true;
+  dir.files.forEach((el) => {
+    el.isGood = true;
+  });
+  dir.dirs.forEach(markAllAsGood);
 }
 
 function getRulePath(ruleIndices: number[]) {
@@ -140,7 +174,7 @@ function getRulePath(ruleIndices: number[]) {
 
 function getRuleError(
   rule: types.FileRule | types.DirectoryRule,
-  paths: (string | RegExp)[],
+  paths: string[],
   ruleIndices: number[],
 ) {
   const commonKey = (rule as { __commonKey?: string }).__commonKey;
@@ -158,147 +192,140 @@ function validatePath(element: { path: string; isGood: boolean }) {
   }
 }
 
+/**
+ * @param emptyDirs dirs without contents, they must match a rule
+ * @param dirs all the non ignored dirs. The ones that only have ignored
+ * contents don't need to match a rule, but they satisfy a required one
+ */
 export function run(
   files: string[],
   mainRules: types.Rules,
   emptyDirs: string[] = [],
+  dirs: string[] = [],
 ) {
   if (mainRules.length === 0) {
     return;
   }
 
-  const newFiles = getValidatableFiles(files);
-  const newEmptyDirs = emptyDirs.map((el) => ({
-    path: path.normalize(el),
-    isGood: false,
-  }));
+  const root = createDir('.', '.');
+
+  const newFiles = files.map((el) => {
+    const filePath = path.normalize(el);
+    const { base, name, ext, dir } = path.parse(filePath);
+    const file = {
+      path: filePath,
+      base,
+      name,
+      ext: ext.slice(1),
+      isGood: false,
+    };
+    const chain = getDirChain(root, dir || '.');
+    chain[chain.length - 1].files.push(file);
+    chain.forEach((parent) => {
+      parent.hasContent = true;
+    });
+    return file;
+  });
+
+  const newEmptyDirs = emptyDirs.map((el) => {
+    const chain = getDirChain(root, path.normalize(el));
+    const emptyDir = chain[chain.length - 1];
+    emptyDir.isEmpty = true;
+    chain.slice(0, -1).forEach((parent) => {
+      parent.hasContent = true;
+    });
+    return emptyDir;
+  });
+
+  dirs.forEach((el) => {
+    getDirChain(root, path.normalize(el));
+  });
 
   function validateRules(
-    rules: types.Rules = [],
-    paths: (string | RegExp)[] = ['.'],
-    ruleIndices: number[] = [],
+    rules: types.Rules,
+    dir: ValidatableDir,
+    paths: string[],
+    ruleIndices: number[],
   ) {
-    if (rules.length === 0) {
-      return;
-    }
-
     rules.forEach((rule, index) => {
-      if (rule.type === 'common') {
-        return;
+      if (rule.type === 'file') {
+        validateFileRule(rule, dir, paths, [...ruleIndices, index]);
+      } else if (rule.type === 'directory') {
+        validateDirRule(rule, dir, paths, [...ruleIndices, index]);
       }
-
-      validateRule(rule, paths, [...ruleIndices, index]);
     });
   }
 
-  function validateRule(
-    rule: types.FileRule | types.DirectoryRule,
-    paths: (string | RegExp)[],
+  function validateFileRule(
+    rule: types.FileRule,
+    dir: ValidatableDir,
+    paths: string[],
     ruleIndices: number[],
   ) {
-    // Don't modify the rule, errors print it as written in the config
-    const ruleName = getCorrectStringRegexp(rule.name);
+    // IF more than one file matches the rule then it passes
+    const matchedFiles = dir.files.filter(getFileMatcher(rule));
 
-    if (rule.type === 'file') {
-      const dirFiles = getDirFiles(newFiles, paths);
-
-      // IF more than one file matches the rule then it passes
-      const fileRulePassed = dirFiles.reduce((result, file) => {
-        const { base, name, ext } = path.parse(file.path);
-        let isFileValid: boolean;
-
-        if (!rule.extension) {
-          isFileValid = isNameValid(ruleName, base);
-        } else {
-          isFileValid =
-            isNameValid(ruleName, name) &&
-            isFileExtValid(
-              getCorrectStringRegexp(rule.extension),
-              ext.substring(1),
-            );
-        }
-
-        file.isValidated = file.isValidated || isFileValid;
-        return result || isFileValid;
-      }, false);
-
-      if (!fileRulePassed && !rule.isOptional) {
-        throw getRuleError(rule, paths, ruleIndices);
-      }
-
-      // Mark as good all files that were validated
-      dirFiles
-        .filter((el) => el.isValidated)
-        .forEach((el) => {
-          el.isGood = true;
-        });
-
-      newFiles.forEach((el) => {
-        el.isValidated = false;
-      });
-
-      return;
+    if (matchedFiles.length === 0 && !rule.isOptional) {
+      throw getRuleError(rule, paths, ruleIndices);
     }
 
-    // Directory Rule
+    matchedFiles.forEach((el) => {
+      el.isGood = true;
+    });
+  }
 
-    const dirPaths = [...paths, ruleName];
+  function validateDirRule(
+    rule: types.DirectoryRule,
+    dir: ValidatableDir,
+    paths: string[],
+    ruleIndices: number[],
+    isOptional = rule.isOptional,
+  ) {
     const rules = rule.rules || [];
     const canBeEmpty = rules.every((el) => el.isOptional);
-    const dirFiles = getDirFiles(newFiles, dirPaths, true);
-    const isDirItself = (el: { path: string }) =>
-      el.path.split(path.sep).length === paths.length;
-    const dirEmptyDirs = newEmptyDirs.filter(
-      (el) =>
-        isInDir(el.path.split(path.sep), dirPaths, true) &&
-        (canBeEmpty || !isDirItself(el)),
+    const isNameValid = getNameMatcher(rule.name);
+    const sameNameDirs = [...dir.dirs.values()].filter((el) =>
+      isNameValid(el.name),
+    );
+    let matchedDirs = sameNameDirs.filter(
+      (el) => el.hasContent || (el.isEmpty && canBeEmpty),
     );
 
-    // If no rules for this dir, it should validate all of its contents
-    if (rules.length === 0) {
-      dirFiles.forEach((el) => {
-        el.isGood = true;
-      });
+    // Dirs with only ignored contents are the last resort of a required rule
+    if (matchedDirs.length === 0 && !isOptional) {
+      matchedDirs = sameNameDirs.filter(
+        (el) => !el.isEmpty && (el.dirs.size > 0 || canBeEmpty),
+      );
     }
-    dirEmptyDirs.forEach((el) => {
-      if (rules.length === 0 || isDirItself(el)) {
-        el.isGood = true;
-      }
-    });
 
     // Dir does not exist
-    if (dirFiles.length === 0 && dirEmptyDirs.length === 0) {
-      if (rule.isOptional) {
+    if (matchedDirs.length === 0) {
+      if (isOptional) {
         return;
       }
       throw getRuleError(rule, paths, ruleIndices);
     }
 
-    if (ruleName instanceof RegExp || getMultimatchName(ruleName)) {
-      // Only look for the nextDirName (no recursively) to form the new path.
-      // So it case we have a file 'a/b/c/d.js', we only iterate on [...paths, 'a']
-      const nextDirNames = new Set(
-        [...dirFiles, ...dirEmptyDirs].map(
-          (el) => el.path.split(path.sep)[paths.length - 1],
-        ),
-      );
-      nextDirNames.forEach((nextDirName) => {
-        validateRules(rules, [...paths, nextDirName], ruleIndices);
-      });
+    matchedDirs.forEach((matchedDir) => {
+      // If no rules for this dir, it should validate all of its contents
+      if (rules.length === 0) {
+        markAllAsGood(matchedDir);
+        return;
+      }
 
-      return;
-    }
+      const dirPaths = [...paths, matchedDir.name];
+      matchedDir.isGood = true;
 
-    if (rule.isRecursive) {
-      // The nested dir is optional, it's only required the first time. Copy the
-      // rule since it can be checked again for other parent dirs
-      validateRule({ ...rule, isOptional: true }, dirPaths, ruleIndices);
-    }
+      if (rule.isRecursive) {
+        // The nested dir is optional, it's only required the first time
+        validateDirRule(rule, matchedDir, dirPaths, ruleIndices, true);
+      }
 
-    validateRules(rules, dirPaths, ruleIndices);
+      validateRules(rules, matchedDir, dirPaths, ruleIndices);
+    });
   }
 
-  validateRules(mainRules);
+  validateRules(mainRules, root, ['.'], []);
 
   newFiles.forEach(validatePath);
   newEmptyDirs.forEach(validatePath);

@@ -101,7 +101,7 @@ If `-c` / `--config-file` is omitted, the tool looks for `.directoryvalidator.js
 - `type` (required): `"directory"`
 - `name` (required): same matchers as file names
 - `isOptional` (optional, default `false`): allow the directory to be absent
-- `isRecursive` (optional, default `false`): apply this directory's `rules` to nested directories with the same name
+- `isRecursive` (optional, default `false`): apply this directory's `rules` to nested directories that also match `name`
 - `rules` (optional): nested file and directory rules. If empty or omitted, any contents are allowed.
 
 With `isRecursive`, both `src/index.js` and `src/src/index.js` pass:

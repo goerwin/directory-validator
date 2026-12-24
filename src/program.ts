@@ -150,10 +150,13 @@ export function run(
     useGitIgnore: !!(options.useGitIgnore || useGitIgnore),
   });
 
+  const validDirs = dirs.filter((el) => !el.isIgnored);
+
   validator.run(
     files.filter((el) => !el.isIgnored).map((el) => el.path),
     rules,
-    dirs.filter((el) => !el.isIgnored && el.isEmpty).map((el) => el.path),
+    validDirs.filter((el) => el.isEmpty).map((el) => el.path),
+    validDirs.map((el) => el.path),
   );
 
   return {

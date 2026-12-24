@@ -26,13 +26,13 @@ export class ConfigJsonValidateError extends Error {
 }
 
 export class ValidatorRuleError extends Error {
-  paths: (string | RegExp)[];
+  paths: string[];
   rule: types.FileRule | types.DirectoryRule;
   rulePath: string;
 
   constructor(
     rule: types.FileRule | types.DirectoryRule,
-    paths: (string | RegExp)[],
+    paths: string[],
     rulePath: string,
     commonKey?: string,
   ) {
