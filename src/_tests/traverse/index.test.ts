@@ -357,6 +357,27 @@ describe('Traverse:', () => {
     ]);
   });
 
+  it('lists broken symlinks as files', () => {
+    const root = makeTmpDir();
+    fs.symlinkSync('missing', path.join(root, 'broken'));
+    fs.symlinkSync('missing', path.join(root, '.gitignore'));
+
+    const { files } = traverse(root, { useGitIgnore: true });
+
+    expect(files.map((el) => el.path).sort()).toEqual(['.gitignore', 'broken']);
+  });
+
+  // Root can read everything
+  it.skipIf(process.getuid?.() === 0)('throws if a dir is unreadable', () => {
+    const root = makeTmpDir();
+    const dir = path.join(root, 'secret');
+    fs.mkdirSync(dir, { mode: 0o000 });
+    onTestFinished(() => fs.chmodSync(dir, 0o700));
+
+    expect(() => traverse(root)).toThrowError('EACCES');
+    expect(() => traverse(root, { ignoreDirs: ['secret'] })).not.toThrow();
+  });
+
   it('builds a json tree rooted at the given rootPath name', () => {
     const { files, dirs } = traverseTree({
       files: ['keep.txt'],

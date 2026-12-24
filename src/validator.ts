@@ -1,17 +1,18 @@
 import * as path from 'node:path';
 import * as errors from './errors.ts';
 import type * as types from './types.ts';
-import { camelCase, kebabCase, snakeCase, upperCase } from './utils.ts';
 
-function getCorrectStringRegexp(name: string | RegExp) {
-  if (typeof name === 'string') {
-    if (name[0] === '/' && name[name.length - 1] === '/' && name.length > 0) {
-      return RegExp(name.substring(1, name.length - 1));
-    }
-  }
-
-  return name;
-}
+const tokenPatterns: Record<string, string> = {
+  '[camelCase]': '[a-z0-9]+(?:[A-Z][a-z0-9]+)*[A-Z]?',
+  '[UPPERCASE]': '[A-Z0-9]+(?:[ _][A-Z0-9]+)*',
+  '[dash-case]': '[a-z0-9]+(?:-[a-z0-9]+)*',
+  '[snake_case]': '[a-z0-9]+(?:_[a-z0-9]+)*',
+  '*': '.*',
+};
+const reTokens = new RegExp(
+  `(${Object.keys(tokenPatterns).map(RegExp.escape).join('|')})`,
+);
+const nameRegExps = new Map<string, RegExp>();
 
 type ValidatableFile = {
   path: string;
@@ -33,100 +34,37 @@ type ValidatableDir = {
   isGood: boolean;
 };
 
-function getMultimatchName(nameRule: string) {
-  const specialNames: types.SpecialName[] = [
-    '[camelCase]',
-    '[UPPERCASE]',
-    '[dash-case]',
-    '[snake_case]',
-    '*',
-  ];
-
-  return specialNames.reduce(
-    (result, el) => {
-      if (result) {
-        return result;
-      }
-
-      const ruleSegments = nameRule.split(el);
-      if (ruleSegments.length === 2) {
-        return {
-          type: el,
-          leftSide: ruleSegments[0],
-          rightSide: ruleSegments[1],
-        };
-      }
-
-      return result;
-    },
-    undefined as
-      | {
-          type: types.SpecialName;
-          leftSide: string;
-          rightSide: string;
-        }
-      | undefined,
-  );
-}
-
-function getNameMatcher(rawNameRule: string | RegExp) {
-  const nameRule = getCorrectStringRegexp(rawNameRule);
-  if (nameRule instanceof RegExp) {
-    return (name: string) => nameRule.test(name);
+function getNameRegExp(name: string | RegExp) {
+  if (name instanceof RegExp) {
+    return name;
   }
 
-  const multimatchname = getMultimatchName(nameRule);
-  if (!multimatchname) {
-    return (name: string) => name === nameRule;
+  let regExp = nameRegExps.get(name);
+  if (!regExp) {
+    if (name.length > 1 && name.startsWith('/') && name.endsWith('/')) {
+      regExp = new RegExp(name.slice(1, -1));
+    } else {
+      // The odd segments are the tokens
+      const pattern = name
+        .split(reTokens)
+        .map((el, i) => (i % 2 ? tokenPatterns[el] : RegExp.escape(el)))
+        .join('');
+      regExp = new RegExp(`^${pattern}$`, 's');
+    }
+    nameRegExps.set(name, regExp);
   }
-
-  const { type, leftSide, rightSide } = multimatchname;
-  return (name: string) => {
-    const rightSideIndex = name.length - rightSide.length;
-
-    // Both sides must match without overlapping each other
-    if (
-      rightSideIndex < leftSide.length ||
-      !name.startsWith(leftSide) ||
-      !name.endsWith(rightSide)
-    ) {
-      return false;
-    }
-
-    const nameToValidate = name.slice(leftSide.length, rightSideIndex);
-    if (nameToValidate.length === 0 && type !== '*') {
-      return false;
-    }
-
-    switch (type) {
-      case '[camelCase]':
-        return camelCase(nameToValidate) === nameToValidate;
-      case '[UPPERCASE]':
-        return upperCase(nameToValidate) === nameToValidate;
-      case '[dash-case]':
-        return kebabCase(nameToValidate) === nameToValidate;
-      case '[snake_case]':
-        return snakeCase(nameToValidate) === nameToValidate;
-      case '*':
-        return true;
-      default:
-        return false;
-    }
-  };
+  return regExp;
 }
 
-function getFileMatcher(rule: types.FileRule) {
-  const isNameValid = getNameMatcher(rule.name);
+function isFileValid(rule: types.FileRule, file: ValidatableFile) {
   if (!rule.extension) {
-    return (file: ValidatableFile) => isNameValid(file.base);
+    return getNameRegExp(rule.name).test(file.base);
   }
 
-  const extension = getCorrectStringRegexp(rule.extension);
-  return (file: ValidatableFile) =>
-    isNameValid(file.name) &&
-    (extension instanceof RegExp
-      ? extension.test(file.ext)
-      : extension === file.ext);
+  return (
+    getNameRegExp(rule.name).test(file.name) &&
+    getNameRegExp(rule.extension).test(file.ext)
+  );
 }
 
 function createDir(dirPath: string, name: string): ValidatableDir {
@@ -263,7 +201,7 @@ export function run(
     ruleIndices: number[],
   ) {
     // IF more than one file matches the rule then it passes
-    const matchedFiles = dir.files.filter(getFileMatcher(rule));
+    const matchedFiles = dir.files.filter((el) => isFileValid(rule, el));
 
     if (matchedFiles.length === 0 && !rule.isOptional) {
       throw getRuleError(rule, paths, ruleIndices);
@@ -283,9 +221,9 @@ export function run(
   ) {
     const rules = rule.rules || [];
     const canBeEmpty = rules.every((el) => el.isOptional);
-    const isNameValid = getNameMatcher(rule.name);
+    const nameRegExp = getNameRegExp(rule.name);
     const sameNameDirs = [...dir.dirs.values()].filter((el) =>
-      isNameValid(el.name),
+      nameRegExp.test(el.name),
     );
     let matchedDirs = sameNameDirs.filter(
       (el) => el.hasContent || (el.isEmpty && canBeEmpty),

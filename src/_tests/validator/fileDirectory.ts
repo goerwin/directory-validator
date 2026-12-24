@@ -216,9 +216,46 @@ export function runFileDirectoryTests() {
       );
     });
 
-    it.todo('[UPPERCASE]');
-    it.todo('[dash-case]');
-    it.todo('[snake_case]');
+    describe.each<[string, string[], string[]]>([
+      [
+        '[camelCase]',
+        ['foo', 'fooBar', 'foo1Bar', '1st', 'aB'],
+        ['Foo', 'fooBAR', 'foo-bar', 'foo_bar', 'foo bar', 'caf\u00e9'],
+      ],
+      [
+        '[UPPERCASE]',
+        ['FOO', 'FOO1', '1FOO', 'FOO_BAR', 'CODE_OF_CONDUCT', 'FOO BAR'],
+        ['foo', 'Foo', 'FOO-BAR', '_FOO', 'FOO_', 'FOO__BAR'],
+      ],
+      [
+        '[dash-case]',
+        ['foo', 'foo-bar', 'foo-1-bar', '1st'],
+        ['Foo', 'fooBar', 'foo_bar', '-foo', 'foo-', 'foo--bar'],
+      ],
+      [
+        '[snake_case]',
+        ['foo', 'foo_bar', 'foo_1_bar', '1st'],
+        ['Foo', 'fooBar', 'foo-bar', '_foo', 'foo_', 'foo__bar'],
+      ],
+    ])('%s:', (token, validNames, invalidNames) => {
+      const runNames = (name: string) => {
+        run([`${name}.js`], [{ name: `${token}.js`, type: 'file' }]);
+        run([`${name}/a.js`], [{ name: token, type: 'directory' }]);
+      };
+
+      it.each(validNames)('should match %s', (name) => {
+        expect(() => runNames(name)).not.toThrow();
+      });
+
+      it.each(invalidNames)('should not match %s', (name) => {
+        expect(() =>
+          run([`${name}.js`], [{ name: `${token}.js`, type: 'file' }]),
+        ).toThrowError('rule did not passed');
+        expect(() =>
+          run([`${name}/a.js`], [{ name: token, type: 'directory' }]),
+        ).toThrowError('rule did not passed');
+      });
+    });
 
     describe('Edge Cases:', () => {
       it(`should throw when a rule matches 2 dirs (dirA, dirB), the rule first

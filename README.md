@@ -127,7 +127,7 @@ Reusable file or directory rules, defined in `commonRules`. Keys must start with
 
 `name` (and `extension`) can be a string or a RegExp. In JSON, wrap a RegExp in `/.../`.
 
-Special string tokens: `[camelCase]`, `[UPPERCASE]`, `[dash-case]`, `[snake_case]`, `*`.
+Special string tokens, which can be combined: `[camelCase]`, `[UPPERCASE]` (words can be separated with `_`), `[dash-case]`, `[snake_case]`, `*`.
 
 ```jsonc
 "package.json"
@@ -136,6 +136,7 @@ Special string tokens: `[camelCase]`, `[UPPERCASE]`, `[dash-case]`, `[snake_case
 ".[UPPERCASE]"
 ".[dash-case].jpg"
 "*.png"
+"*.test.*"
 "/index.(js|ts)/"
 ```
 

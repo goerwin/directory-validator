@@ -123,6 +123,12 @@ export function runFileTests() {
         expect(() => run(files, configObject)).not.toThrow();
       });
 
+      it('should validate using a token', () => {
+        const rules: Rules = [{ name: 'a', extension: '*', type: 'file' }];
+
+        expect(() => run(['a.js', 'a.ts'], rules)).not.toThrow();
+      });
+
       it('should throw because wrong regex extension', () => {
         const files = ['./.gitignore', './package.json'];
 
@@ -193,6 +199,9 @@ export function runFileTests() {
         ['a*a', 'a'],
         ['ab*bc', 'abc'],
         ['a[camelCase].js', 'a.js'],
+        ['*.test.*', 'a.js'],
+        ['[camelCase].[dash-case].js', 'fooBar.fooBar.js'],
+        ['a.js', 'abjs'],
       ])('%s should not match %s', (name, file) => {
         expect(() =>
           run([file], [{ name, type: 'file', isOptional: true }]),
@@ -204,6 +213,9 @@ export function runFileTests() {
         ['*.json', '.json'],
         ['*.js', 'a.js.js'],
         ['a*a', 'aa'],
+        ['*.test.*', 'a.test.js'],
+        ['[camelCase].[dash-case].*', 'fooBar.foo-bar.js'],
+        ['a+(b).js', 'a+(b).js'],
         ['a*', 'a'],
         ['*', 'a'],
       ])('%s should match %s', (name, file) => {

@@ -7,7 +7,7 @@
   ],
   "compilerOptions": {
     /* Basic Options */
-    "target": "es2016" /* Specify ECMAScript target version: 'ES3' (default), 'ES5', 'ES2015', 'ES2016', 'ES2017', or 'ESNEXT'. */,
+    "target": "es2025" /* Specify ECMAScript target version: 'ES3' (default), 'ES5', 'ES2015', 'ES2016', 'ES2017', or 'ESNEXT'. */,
     "module": "esnext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,

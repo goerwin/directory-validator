@@ -215,27 +215,22 @@ function readTree(
     return { files, dirs };
   }
 
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dirPath, { withFileTypes: true });
-  } catch {
-    return { files, dirs };
-  }
-
-  entries.forEach((entry) => {
+  fs.readdirSync(dirPath, { withFileTypes: true }).forEach((entry) => {
     const entryPath = path.join(dirPath, entry.name);
     const target = entry.isSymbolicLink() ? getStats(entryPath) : entry;
-    if (target?.isFile()) {
+    // Broken symlinks count as files
+    if (!target || target.isFile()) {
       files.push(entry.name);
-    } else if (target?.isDirectory()) {
+    } else if (target.isDirectory()) {
       dirs[entry.name] = () =>
         readTree(entryPath, useGitIgnore, [...parentDirIds, dirId]);
     }
   });
 
+  const gitignorePath = path.join(dirPath, '.gitignore');
   const gitignore =
-    useGitIgnore && files.includes('.gitignore')
-      ? fs.readFileSync(path.join(dirPath, '.gitignore'), 'utf8')
+    useGitIgnore && files.includes('.gitignore') && fs.existsSync(gitignorePath)
+      ? fs.readFileSync(gitignorePath, 'utf8')
       : undefined;
 
   return { files, dirs, gitignore };
