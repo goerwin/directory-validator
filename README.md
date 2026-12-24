@@ -172,5 +172,3 @@ Pushing a version tag (e.g. `v1.6.1`) publishes the package to npm through GitHu
 npm version patch # or minor, major
 git push --follow-tags
 ```
-
-`npm version` updates `package.json`, commits the change and creates the matching `v*` tag.
