@@ -15,6 +15,7 @@
     "ci": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "build": "pnpm run clean && tsc && mkdir -p dist/resources && cp src/resources/* dist/resources",
     "clean": "rm -rf dist",
+    "release": "scripts/release.sh",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",

@@ -166,9 +166,12 @@ When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or belo
 
 ## Publishing
 
-Pushing a version tag (e.g. `v1.6.1`) publishes the package to npm through GitHub Actions, then creates a GitHub release with notes from the `feat` and `fix` commits. From an up-to-date `main` with no uncommitted changes:
+From an up-to-date `main` with no uncommitted changes:
 
 ```sh
-npm version patch # or minor, major
-git push --follow-tags
+pnpm run release # or pnpm run release <patch|minor|major>
 ```
+
+It suggests a version from the commits since the last tag (`!` is major, `feat` is minor, anything else is patch), previews the npm package and the GitHub release, and asks for confirmation. Then it updates `package.json`, creates the `v*` tag and pushes both.
+
+Pushing the tag publishes the package to npm through GitHub Actions, then creates a GitHub release with notes from the breaking (e.g. `fix!: ...`), `feat` and `fix` commits.

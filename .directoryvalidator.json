@@ -41,6 +41,16 @@
     },
     {
       "type": "directory",
+      "name": "scripts",
+      "rules": [
+        {
+          "type": "file",
+          "name": "[dash-case].sh"
+        }
+      ]
+    },
+    {
+      "type": "directory",
       "name": "src",
       "isOptional": true,
       "rules": []
