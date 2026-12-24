@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import ignore, { type Ignore } from 'ignore';
+import { dim } from './utils.ts';
 
 export type TraversedFile = {
   name: string;
@@ -37,22 +38,8 @@ export type TraverseTree = {
 };
 
 export type TreeNode =
-  | {
-      type: 'file';
-      name: string;
-      base: string;
-      ext: string;
-      path: string;
-      isIgnored: boolean;
-    }
-  | {
-      type: 'directory';
-      name: string;
-      path: string;
-      isIgnored: boolean;
-      isEmpty: boolean;
-      children: TreeNode[];
-    };
+  | ({ type: 'file' } & TraversedFile)
+  | ({ type: 'directory'; children: TreeNode[] } & TraversedDir);
 
 type IgnoreOptions = {
   isDirIgnored: (relPath: string) => boolean;
@@ -63,6 +50,10 @@ type GitignoreContext = {
   base: string;
   ig: Ignore;
 };
+
+function toPosixPath(relPath: string) {
+  return relPath.replaceAll(path.sep, '/');
+}
 
 function getStats(filePath: string) {
   try {
@@ -117,7 +108,6 @@ function getDirGlobMatcher(globs: string[] = []) {
 function walkTree(
   tree: TraverseTree,
   relPath: string,
-  relPosixPath: string,
   ignoreOptions: IgnoreOptions,
   gitignoreContexts: GitignoreContext[],
 ): TraverseResult {
@@ -126,9 +116,8 @@ function walkTree(
   const dirs: TraversedDir[] = [];
 
   tree.files.forEach((name) => {
-    const childRelPath = path.normalize(path.join(relPath, name));
-    const childRelPosixPath =
-      relPosixPath === '.' ? name : `${relPosixPath}/${name}`;
+    const childRelPath = path.join(relPath, name);
+    const childRelPosixPath = toPosixPath(childRelPath);
     const parsed = path.parse(name);
 
     files.push({
@@ -141,9 +130,8 @@ function walkTree(
   });
 
   Object.keys(tree.dirs).forEach((name) => {
-    const childRelPath = path.normalize(path.join(relPath, name));
-    const childRelPosixPath =
-      relPosixPath === '.' ? name : `${relPosixPath}/${name}`;
+    const childRelPath = path.join(relPath, name);
+    const childRelPosixPath = toPosixPath(childRelPath);
 
     const isIgnored =
       isDirIgnored(childRelPath) ||
@@ -167,7 +155,6 @@ function walkTree(
     const childResult = walkTree(
       childTree,
       childRelPath,
-      childRelPosixPath,
       ignoreOptions,
       childContexts,
     );
@@ -191,7 +178,6 @@ export function traverseTree(
   return walkTree(
     tree,
     '',
-    '.',
     {
       isDirIgnored: getDirGlobMatcher(options.ignoreDirs),
       useGitIgnore,
@@ -297,22 +283,8 @@ export function generateJsonTree(
       return [
         ...siblings,
         isFileItem(item)
-          ? {
-              type: 'file',
-              name: item.name,
-              base: item.base,
-              ext: item.ext,
-              path: item.path,
-              isIgnored: item.isIgnored,
-            }
-          : {
-              type: 'directory',
-              children: [],
-              name: item.name,
-              path: item.path,
-              isIgnored: item.isIgnored,
-              isEmpty: item.isEmpty,
-            },
+          ? { type: 'file', ...item }
+          : { type: 'directory', children: [], ...item },
       ];
     }
 
@@ -370,16 +342,16 @@ export function generateAsciiTree(
         if (child.type === 'file') {
           name = child.base;
           if (child.isIgnored) {
-            name += ' /fileIgnored';
+            name += ` ${dim('[File Ignored]')}`;
           }
         } else {
           name = child.name;
           childrensChildren = child.children;
           if (child.isEmpty) {
-            name += ' /emptyDirectory';
+            name += ` ${dim('[Empty Directory]')}`;
           }
           if (child.isIgnored) {
-            name += ' /directoryIgnored';
+            name += ` ${dim('[Directory Ignored]')}`;
           }
         }
 

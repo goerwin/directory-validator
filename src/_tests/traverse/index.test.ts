@@ -9,6 +9,7 @@ import {
   traverse,
   traverseTree,
 } from '../../traverse';
+import { dim } from '../../utils';
 
 const fileByPath = (result: TraverseResult, filePath: string) =>
   result.files.find((el) => el.path === filePath);
@@ -288,11 +289,11 @@ describe('Traverse:', () => {
       ...dirs.filter((el) => el.isIgnored || el.isEmpty),
     ]);
 
-    expect(asciiTree).toContain('a.log /fileIgnored');
-    expect(asciiTree).toContain('node_modules /directoryIgnored');
-    expect(asciiTree).toContain('empty /emptyDirectory');
+    expect(asciiTree).toContain(`a.log ${dim('[File Ignored]')}`);
+    expect(asciiTree).toContain(`node_modules ${dim('[Directory Ignored]')}`);
+    expect(asciiTree).toContain(`empty ${dim('[Empty Directory]')}`);
     expect(asciiTree).toContain('keep.txt');
-    expect(asciiTree).not.toContain('keep.txt /fileIgnored');
+    expect(asciiTree).not.toContain('keep.txt ');
   });
 
   it('draws the connectors of nested siblings in the ascii tree', () => {

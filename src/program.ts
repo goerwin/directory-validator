@@ -3,111 +3,109 @@ import Ajv from 'ajv';
 import * as errors from './errors.ts';
 import schema from './resources/schema.json' with { type: 'json' };
 import { generateAsciiTree, traverse } from './traverse.ts';
-import type * as types from './types.ts';
+import * as types from './types.ts';
 import * as validator from './validator.ts';
 
-type ParsedConfig = {
-  ignoreFiles?: string[];
-  ignoreDirs?: string[];
-  rules: types.Rules;
-  commonRules?: Record<string, types.Rule>;
-  useGitIgnore?: boolean;
-};
-
 function markCommonKey(rule: types.Rule, key: string) {
-  const existingKey = (rule as { __commonKey?: string }).__commonKey;
-  if (existingKey) {
+  // Nested common rules are already marked with their own key
+  if (rule.type === 'common' || rule[types.commonKey]) {
     return;
   }
 
-  Object.defineProperty(rule, '__commonKey', { value: key, enumerable: false });
+  rule[types.commonKey] = key;
 
   if (rule.type === 'directory') {
-    (rule.rules || []).forEach((el) => {
+    rule.rules?.forEach((el) => {
       markCommonKey(el, key);
     });
   }
 }
 
-function getConfig(rulesPath: string): types.Config {
-  let configJson: ParsedConfig;
+function validateConfig(config: unknown, configPath: string) {
+  // The schema is ours and it's checked in the tests, skipping it is faster
+  const ajv = new Ajv({ meta: false, validateSchema: false });
+
+  if (!ajv.validate(schema, config)) {
+    throw new errors.ConfigJsonValidateError(
+      (ajv.errors || []).map((el) => [
+        `data${el.instancePath}`,
+        el.message || '',
+      ]),
+      configPath,
+    );
+  }
+}
+
+/** Replaces the common rules with the rules they reference */
+function resolveRules(
+  rules: types.Rules,
+  commonRules: types.Config['commonRules'],
+  configPath: string,
+  parentKeys: string[] = [],
+): types.Rules {
+  return rules.map((rule) => {
+    if (rule.type === 'file') {
+      return rule;
+    }
+
+    if (rule.type === 'directory') {
+      return {
+        ...rule,
+        rules: resolveRules(
+          rule.rules || [],
+          commonRules,
+          configPath,
+          parentKeys,
+        ),
+      };
+    }
+
+    const commonRule = commonRules?.[rule.key];
+    if (!commonRule) {
+      throw new errors.ConfigJsonValidateError(
+        [['Common Rule Invalid', JSON.stringify(rule)]],
+        configPath,
+      );
+    }
+
+    const keys = [...parentKeys, rule.key];
+    if (parentKeys.includes(rule.key)) {
+      throw new errors.ConfigJsonValidateError(
+        [['Common Rule Circular', keys.join(' -> ')]],
+        configPath,
+      );
+    }
+
+    const [resolvedRule] = resolveRules(
+      [
+        {
+          ...structuredClone(commonRule),
+          isOptional: commonRule.isOptional ?? !!rule.isOptional,
+        },
+      ],
+      commonRules,
+      configPath,
+      keys,
+    );
+    markCommonKey(resolvedRule, rule.key);
+    return resolvedRule;
+  });
+}
+
+function getConfig(configPath: string): types.Config {
+  let config: types.Config;
 
   try {
-    configJson = JSON.parse(readFileSync(rulesPath, 'utf8'));
+    config = JSON.parse(readFileSync(configPath, 'utf8'));
   } catch (err) {
-    throw new errors.JsonParseError(err, rulesPath);
+    throw new errors.JsonParseError(err, configPath);
   }
 
-  const validateWithSchema = (configJson: unknown) => {
-    const ajv = new Ajv();
-
-    if (!ajv.validate(schema, configJson)) {
-      let errorMessages: string[][] = [];
-
-      if (ajv.errors) {
-        errorMessages = ajv.errors.map((el) => [
-          `data${el.instancePath}`,
-          `${el.message || ''}`,
-        ]);
-      }
-
-      throw new errors.ConfigJsonValidateError(errorMessages, rulesPath);
-    }
-  };
-
-  const parseCommonRules = (
-    rules: types.Rules,
-    parentKeys: string[] = [],
-  ): types.Rules => {
-    return rules.map((rule) => {
-      if (rule.type === 'common') {
-        let parsedRule = configJson.commonRules?.[rule.key] as
-          | types.Rule
-          | undefined;
-
-        if (!parsedRule) {
-          throw new errors.ConfigJsonValidateError(
-            [['Common Rule Invalid', JSON.stringify(rule)]],
-            rulesPath,
-          );
-        }
-
-        const keys = [...parentKeys, rule.key];
-        if (parentKeys.includes(rule.key)) {
-          throw new errors.ConfigJsonValidateError(
-            [['Common Rule Circular', keys.join(' -> ')]],
-            rulesPath,
-          );
-        }
-
-        parsedRule = structuredClone(parsedRule);
-        parsedRule = parseCommonRules([parsedRule], keys)[0] as types.Rule;
-        parsedRule.isOptional =
-          typeof parsedRule.isOptional === 'undefined'
-            ? !!rule.isOptional
-            : parsedRule.isOptional;
-
-        const resolvedRule = { ...parsedRule };
-        markCommonKey(resolvedRule, rule.key);
-
-        return resolvedRule;
-      } else if (rule.type === 'directory') {
-        rule.rules = parseCommonRules(rule.rules || [], parentKeys);
-      }
-
-      return rule;
-    });
-  };
-
-  validateWithSchema(configJson);
-  configJson.rules = parseCommonRules(configJson.rules);
-  validateWithSchema(configJson);
+  validateConfig(config, configPath);
 
   return {
-    ignoreFiles: configJson.ignoreFiles,
-    ignoreDirs: configJson.ignoreDirs,
-    rules: configJson.rules,
-    useGitIgnore: configJson.useGitIgnore,
+    ...config,
+    rules: resolveRules(config.rules, config.commonRules, configPath),
   };
 }
 

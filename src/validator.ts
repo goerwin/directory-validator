@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as errors from './errors.ts';
-import type * as types from './types.ts';
+import * as types from './types.ts';
 
 const tokenPatterns: Record<string, string> = {
   '[camelCase]': '[a-z0-9]+(?:[A-Z][a-z0-9]+)*[A-Z]?',
@@ -115,12 +115,11 @@ function getRuleError(
   paths: string[],
   ruleIndices: number[],
 ) {
-  const commonKey = (rule as { __commonKey?: string }).__commonKey;
   return new errors.ValidatorRuleError(
     rule,
     paths,
     getRulePath(ruleIndices),
-    commonKey,
+    rule[types.commonKey],
   );
 }
 

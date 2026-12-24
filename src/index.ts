@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { program as commanderProgram } from 'commander';
 import * as errors from './errors.ts';
 import * as program from './program.ts';
-import { bold, dim, red, underline } from './utils.ts';
+import { bold, red, underline } from './utils.ts';
 
 const initConfigFilename = '.directoryvalidator.json';
 
@@ -27,13 +27,6 @@ function getDefaultConfigFilePath(dirPath: string) {
   }
 
   throw new Error('configuration file was not provided/found');
-}
-
-export function writeDefaultConfigFile(parentPath: string) {
-  fs.copyFileSync(
-    path.join(import.meta.dirname, './resources/defaultConfig.json'),
-    parentPath,
-  );
 }
 
 commanderProgram.version(
@@ -90,13 +83,7 @@ if (selectedOptions.init) {
     console.log('Directory successfully validated!');
 
     if (results.asciiTree) {
-      console.log(
-        '\n',
-        results.asciiTree
-          .replace(/\/fileIgnored/g, dim('[File Ignored]'))
-          .replace(/\/directoryIgnored/g, dim('[Directory Ignored]'))
-          .replace(/\/emptyDirectory/g, dim('[Empty Directory]')),
-      );
+      console.log('\n', results.asciiTree);
     }
   } catch (err) {
     const dash = bold('-');

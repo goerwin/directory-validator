@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import {
   ConfigJsonValidateError,
@@ -7,10 +8,15 @@ import {
   ValidatorRuleError,
 } from '../../errors';
 import { run } from '../../program';
+import schema from '../../resources/schema.json' with { type: 'json' };
 
 const exampleProjectPath = join(__dirname, 'examples/project1');
 
 describe('Program:', () => {
+  it('should have a valid config schema', () => {
+    expect(new Ajv().validateSchema(schema)).toBe(true);
+  });
+
   it('should validate the config file', () => {
     const configFile = join(exampleProjectPath, 'conf.json');
 
@@ -76,15 +82,6 @@ describe('Program:', () => {
   });
 
   it('should throw because of invalid dir', () => {
-    const exampleProjectPath = join(__dirname, 'examples/project3');
-    const configFile = join(exampleProjectPath, 'conf.json');
-
-    expect(() => run(exampleProjectPath, configFile)).toThrowError(
-      ValidatorInvalidPathError,
-    );
-  });
-
-  it('should throw because of invalid dirs', () => {
     const exampleProjectPath = join(__dirname, 'examples/project3');
     const configFile = join(exampleProjectPath, 'conf.json');
 
