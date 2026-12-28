@@ -72,6 +72,16 @@ describe('CLI:', () => {
     );
   });
 
+  it('--init exits 1 without a stack trace when it fails', () => {
+    const dir = makeDir('init-fail');
+    makeDir('init-fail', '.directoryvalidator.json');
+
+    const { status, stderr } = runCli(['--init'], dir);
+    expect(status).toBe(1);
+    expect(stderr).toContain('Error:');
+    expect(stderr).not.toContain('node:fs');
+  });
+
   it('exits 0 when the directory is valid', () => {
     const dir = makeDir('valid');
     makeFile(dir, 'package.json');
