@@ -126,11 +126,16 @@ function reincludeDir(relPosixPath: string, contexts: GitignoreContext[]) {
   });
 }
 
-function getDirGlobMatcher(globs: string[] = []) {
+function getGlobMatcher(globs: string[] = []) {
   const patterns = globs.map((el) => path.normalize(el));
-  // With the trailing slash, globs like 'dir/**' match the dir itself
   return (relPath: string) =>
-    patterns.some((el) => path.matchesGlob(`${relPath}/`, el));
+    patterns.some((el) => path.matchesGlob(relPath, el));
+}
+
+function getDirGlobMatcher(globs?: string[]) {
+  const isMatch = getGlobMatcher(globs);
+  // With the trailing slash, globs like 'dir/**' match the dir itself
+  return (relPath: string) => isMatch(`${relPath}/`);
 }
 
 function walkTree(
@@ -261,6 +266,7 @@ function readTree(
   };
 }
 
+/** Files inside symlinked dirs are not included, globSync doesn't follow them */
 function getIgnoredFiles(
   dirPath: string,
   globs: string[],
@@ -277,7 +283,6 @@ function getIgnoredFiles(
       .globSync(globs, {
         cwd: dirPath,
         withFileTypes: true,
-        followSymlinks: true,
         // Don't read the ignored dirs
         exclude: (el) => ignoredDirs.has(getRelPath(el)),
       })
@@ -293,12 +298,16 @@ export function traverse(
     readTree(dirPath, !!options.useGitIgnore),
     options,
   );
+  // Neither is enough: only globSync matches '**/.*' inside dot dirs, and only
+  // the matcher matches files inside symlinked dirs
   const ignoredFiles = getIgnoredFiles(dirPath, ignoreFiles, dirs);
+  const isFileIgnored = getGlobMatcher(ignoreFiles);
 
   return {
     files: files.map((el) => ({
       ...el,
-      isIgnored: el.isIgnored || ignoredFiles.has(el.path),
+      isIgnored:
+        el.isIgnored || ignoredFiles.has(el.path) || isFileIgnored(el.path),
     })),
     dirs,
   };
