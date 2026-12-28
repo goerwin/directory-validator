@@ -266,6 +266,7 @@ function getIgnoredFiles(
       .globSync(globs, {
         cwd: dirPath,
         withFileTypes: true,
+        followSymlinks: true,
         // Don't read the ignored dirs
         exclude: (el) => ignoredDirs.has(getRelPath(el)),
       })

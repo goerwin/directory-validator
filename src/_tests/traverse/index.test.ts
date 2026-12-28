@@ -414,6 +414,26 @@ describe('Traverse:', () => {
     ]);
   });
 
+  it('ignores files inside symlinked dirs', () => {
+    const root = makeTmpDir();
+    const target = makeTmpDir();
+    fs.mkdirSync(path.join(target, 'sub'));
+    fs.writeFileSync(path.join(target, 'a.test.js'), '');
+    fs.writeFileSync(path.join(target, 'sub', 'b.test.js'), '');
+    fs.writeFileSync(path.join(target, 'sub', 'keep.js'), '');
+    fs.symlinkSync(target, path.join(root, 'link'), 'dir');
+    fs.symlinkSync('.', path.join(root, 'loop'), 'dir');
+
+    const { files } = traverse(root, { ignoreFiles: ['**/*.test.js'] });
+
+    expect(
+      files
+        .filter((el) => !el.isIgnored)
+        .map((el) => el.path)
+        .sort(),
+    ).toEqual([path.join('link', 'sub', 'keep.js')]);
+  });
+
   it('lists a dir named __proto__', () => {
     const root = makeTmpDir();
     fs.mkdirSync(path.join(root, '__proto__'));
