@@ -277,6 +277,37 @@ describe('Traverse:', () => {
     },
   );
 
+  it('matches the case of gitignore patterns', () => {
+    const tree: TraverseTree = {
+      gitignore: 'build/\n*.log',
+      files: ['a.LOG'],
+      dirs: { Build: { files: ['a.js'], dirs: {} } },
+    };
+
+    const result = traverseTree(tree, { useGitIgnore: true });
+    expect(fileByPath(result, 'a.LOG')?.isIgnored).toBe(false);
+    expect(dirByPath(result, 'Build')?.isIgnored).toBe(false);
+
+    const caseInsensitiveResult = traverseTree(
+      { ...tree, isCaseInsensitive: true },
+      { useGitIgnore: true },
+    );
+    expect(fileByPath(caseInsensitiveResult, 'a.LOG')?.isIgnored).toBe(true);
+    expect(dirByPath(caseInsensitiveResult, 'Build')?.isIgnored).toBe(true);
+  });
+
+  it('matches the case of gitignore patterns like the disk does', () => {
+    const root = makeTmpDir();
+    fs.writeFileSync(path.join(root, '.gitignore'), '*.log');
+    fs.writeFileSync(path.join(root, 'a.LOG'), '');
+
+    const result = traverse(root, { useGitIgnore: true });
+
+    expect(fileByPath(result, 'a.LOG')?.isIgnored).toBe(
+      fs.existsSync(path.join(root, 'A.log')),
+    );
+  });
+
   it('does not read a gitignore inside a gitignored dir', () => {
     const tree: TraverseTree = {
       gitignore: 'dist/',

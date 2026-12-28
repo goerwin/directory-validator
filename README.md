@@ -162,7 +162,7 @@ For example, `{ "name": "index.js", "type": "file" }` and `{ "name": "[camelCase
 
 Globs can also be passed on the CLI with `-f` / `-d`. They replace the config's `ignoreFiles` / `ignoreDirs` instead of adding to them.
 
-When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Disabled by default.
+When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Like in git, upper and lower case only match each other if the disk doesn't tell them apart (e.g. the default on macOS). Disabled by default.
 
 ## Publishing
 

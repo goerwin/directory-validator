@@ -35,6 +35,8 @@ export type TraverseTree = {
   /** Functions are only called for non ignored dirs */
   dirs: Record<string, TraverseTree | (() => TraverseTree)>;
   gitignore?: string;
+  /** Whether the disk ignores the case of the names, only set with gitignore */
+  isCaseInsensitive?: boolean;
 };
 
 export type TreeNode =
@@ -73,7 +75,7 @@ function loadGitignoreContexts(
     return parentContexts;
   }
 
-  const ig = ignore();
+  const ig = ignore({ ignorecase: !!tree.isCaseInsensitive });
   ig.add(tree.gitignore.split(/\r?\n/));
 
   return [...parentContexts, { base: relPosixPath, ig }];
@@ -237,7 +239,15 @@ function readTree(
       ? fs.readFileSync(gitignorePath, 'utf8')
       : undefined;
 
-  return { files, dirs, gitignore };
+  return {
+    files,
+    dirs,
+    gitignore,
+    isCaseInsensitive:
+      gitignore !== undefined &&
+      !files.includes('.GITIGNORE') &&
+      fs.existsSync(path.join(dirPath, '.GITIGNORE')),
+  };
 }
 
 function getIgnoredFiles(
