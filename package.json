@@ -7,7 +7,6 @@
     "node": ">=26"
   },
   "packageManager": "pnpm@12.30.1",
-  "main": "dist/index.js",
   "bin": {
     "directory-validator": "dist/index.js"
   },
