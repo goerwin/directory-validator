@@ -34,7 +34,7 @@ type ValidatableDir = {
   isGood: boolean;
 };
 
-function getNameRegExp(name: string | RegExp) {
+export function getNameRegExp(name: string | RegExp) {
   if (name instanceof RegExp) {
     return name;
   }

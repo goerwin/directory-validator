@@ -36,6 +36,34 @@ function validateConfig(config: unknown, configPath: string) {
   }
 }
 
+/** Finds the invalid RegExps, even the ones that would never be used */
+function getRegExpErrors(rule: types.Rule, rulePath: string): string[][] {
+  if (rule.type === 'common') {
+    return [];
+  }
+
+  const names =
+    rule.type === 'file'
+      ? { name: rule.name, extension: rule.extension }
+      : { name: rule.name };
+  const messages = Object.entries(names).flatMap(([key, value]) => {
+    try {
+      validator.getNameRegExp(value ?? '');
+      return [];
+    } catch (err) {
+      return [[`${rulePath}/${key}`, (err as Error).message]];
+    }
+  });
+  const nestedRules = (rule.type === 'directory' && rule.rules) || [];
+
+  return [
+    ...messages,
+    ...nestedRules.flatMap((el, index) =>
+      getRegExpErrors(el, `${rulePath}/rules/${index}`),
+    ),
+  ];
+}
+
 /** Replaces the common rules with the rules they reference */
 function resolveRules(
   rules: types.Rules,
@@ -102,6 +130,26 @@ function getConfig(configPath: string): types.Config {
   }
 
   validateConfig(config, configPath);
+
+  const commonRules = Object.entries(config.commonRules ?? {});
+  const regExpErrors = [
+    ...config.rules.flatMap((el, index) =>
+      getRegExpErrors(el, `data/rules/${index}`),
+    ),
+    ...commonRules.flatMap(([key, el]) =>
+      getRegExpErrors(el, `data/commonRules/${key}`),
+    ),
+  ];
+  if (regExpErrors.length > 0) {
+    throw new errors.ConfigJsonValidateError(regExpErrors, configPath);
+  }
+
+  // The unused common rules can have invalid references too
+  resolveRules(
+    commonRules.map(([key]) => ({ type: 'common', key })),
+    config.commonRules,
+    configPath,
+  );
 
   return {
     ...config,
