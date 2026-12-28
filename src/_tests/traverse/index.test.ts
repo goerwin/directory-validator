@@ -414,6 +414,19 @@ describe('Traverse:', () => {
     ]);
   });
 
+  it('lists a dir named __proto__', () => {
+    const root = makeTmpDir();
+    fs.mkdirSync(path.join(root, '__proto__'));
+    fs.writeFileSync(path.join(root, '__proto__', 'a.js'), '');
+
+    const { files, dirs } = traverse(root);
+
+    expect(dirs.map((el) => el.path)).toEqual(['__proto__']);
+    expect(files.map((el) => el.path)).toEqual([
+      path.join('__proto__', 'a.js'),
+    ]);
+  });
+
   it('lists broken symlinks as files', () => {
     const root = makeTmpDir();
     fs.symlinkSync('missing', path.join(root, 'broken'));

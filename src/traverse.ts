@@ -211,7 +211,8 @@ function readTree(
   parentDirIds: string[] = [],
 ): TraverseTree {
   const files: string[] = [];
-  const dirs: TraverseTree['dirs'] = {};
+  // Without a prototype, a dir named __proto__ is like any other
+  const dirs: TraverseTree['dirs'] = Object.create(null);
   const dirStats = getStats(dirPath);
   const dirId = `${dirStats?.dev}:${dirStats?.ino}`;
 
