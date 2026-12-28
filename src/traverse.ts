@@ -79,6 +79,10 @@ function loadGitignoreContexts(
   return [...parentContexts, { base: relPosixPath, ig }];
 }
 
+function getRelToBase(relPosixPath: string, base: string) {
+  return base === '.' ? relPosixPath : relPosixPath.slice(base.length + 1);
+}
+
 function isGitignored(relPosixPath: string, contexts: GitignoreContext[]) {
   for (let i = contexts.length - 1; i >= 0; i -= 1) {
     const { base, ig } = contexts[i];
@@ -86,9 +90,7 @@ function isGitignored(relPosixPath: string, contexts: GitignoreContext[]) {
       continue;
     }
 
-    const relToBase =
-      base === '.' ? relPosixPath : relPosixPath.slice(base.length + 1);
-    const result = ig.test(relToBase);
+    const result = ig.test(getRelToBase(relPosixPath, base));
 
     if (result.ignored || result.unignored) {
       return result.ignored;
@@ -96,6 +98,20 @@ function isGitignored(relPosixPath: string, contexts: GitignoreContext[]) {
   }
 
   return false;
+}
+
+/**
+ * An upper .gitignore can ignore a dir that a nested one re-includes. Re-include
+ * it in the upper one too, otherwise it would ignore all of the dir's contents
+ */
+function reincludeDir(relPosixPath: string, contexts: GitignoreContext[]) {
+  contexts.forEach(({ base, ig }) => {
+    const relToBase = getRelToBase(relPosixPath, base);
+    if (ig.test(relToBase).ignored) {
+      // In an array, so that a name with line breaks is a single pattern
+      ig.add([`!/${relToBase.replace(/[\\*?[]/g, '\\$&')}`]);
+    }
+  });
 }
 
 function getDirGlobMatcher(globs: string[] = []) {
@@ -141,6 +157,8 @@ function walkTree(
       dirs.push({ name, path: childRelPath, isIgnored, isEmpty: false });
       return;
     }
+
+    reincludeDir(`${childRelPosixPath}/`, gitignoreContexts);
 
     const child = tree.dirs[name];
     const childTree = typeof child === 'function' ? child() : child;
