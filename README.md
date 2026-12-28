@@ -160,6 +160,8 @@ For example, `{ "name": "index.js", "type": "file" }` and `{ "name": "[camelCase
 }
 ```
 
+`*` and `**` don't match names that start with a dot, so `**/node_modules` doesn't match `.config/node_modules`. Write the dot in the glob to match it: `.config/node_modules`, or `**/.*/node_modules` for any directory that starts with a dot.
+
 Globs can also be passed on the CLI with `-f` / `-d`. They replace the config's `ignoreFiles` / `ignoreDirs` instead of adding to them.
 
 When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Like in git, upper and lower case only match each other if the disk doesn't tell them apart (e.g. the default on macOS). If omitted, it is `false`; the config created by `--init` sets it to `true`.
