@@ -119,6 +119,23 @@ describe('CLI:', () => {
     expect(stderr).toContain('dirPath');
   });
 
+  it.each([
+    { args: [''], name: 'dirPath' },
+    { args: ['.', '-c', ''], name: '--config-file' },
+    { args: ['.', '-f', ''], name: '--ignore-files' },
+    { args: ['.', '-d', ''], name: '--ignore-dirs' },
+  ])('exits 1 when $name is empty', ({ args, name }) => {
+    const dir = makeDir('empty-values');
+    fs.writeFileSync(
+      path.join(dir, '.directoryvalidator.json'),
+      JSON.stringify({ rules: [] }),
+    );
+
+    const { status, stderr } = runCli(args, dir);
+    expect(status).toBe(1);
+    expect(stderr).toContain(name);
+  });
+
   it('exits 0 when the directory is valid', () => {
     const dir = makeDir('valid');
     makeFile(dir, 'package.json');

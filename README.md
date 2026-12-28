@@ -28,7 +28,7 @@ Validate a directory:
 $ directory-validator .
 ```
 
-The process exits with code `0` when the directory is valid and `1` when validation fails, the target is missing or not a directory, the configuration is invalid, or the configuration file was not found.
+The process exits with code `0` when the directory is valid and `1` when validation fails, the target is missing or not a directory, an option has an empty value, the configuration is invalid, or the configuration file was not found.
 
 ### CLI Options
 

@@ -3,7 +3,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { program as commanderProgram } from 'commander';
+import { program as commanderProgram, InvalidArgumentError } from 'commander';
 import * as errors from './errors.ts';
 import * as program from './program.ts';
 import { bold, red, underline } from './utils.ts';
@@ -29,6 +29,14 @@ function getDefaultConfigFilePath(dirPath: string) {
   throw new Error('configuration file was not provided/found');
 }
 
+/** An empty value is most likely an unset variable, e.g. -c "$CONFIG" */
+function parseNonEmpty(value: string) {
+  if (!value) {
+    throw new InvalidArgumentError('It is empty.');
+  }
+  return value;
+}
+
 commanderProgram.version(
   JSON.parse(
     fs.readFileSync(path.join(import.meta.dirname, '../package.json'), 'utf8'),
@@ -42,13 +50,19 @@ commanderProgram
   .option(
     '-f, --ignore-files <files>',
     'Ignore files (glob string) eg: -f "*.js"',
+    parseNonEmpty,
   )
   .option(
     '-d, --ignore-dirs <dirs>',
     'Ignore directories (glob string) eg: -d "**/tests"',
+    parseNonEmpty,
   )
   .option('-g, --gitignore', 'Respect .gitignore files')
-  .option('-c, --config-file <path>', 'Path to the configuration file')
+  .option(
+    '-c, --config-file <path>',
+    'Path to the configuration file',
+    parseNonEmpty,
+  )
   .parse(process.argv);
 
 const selectedOptions = commanderProgram.opts();
@@ -83,7 +97,7 @@ function validate(dirPath: string) {
   }
 }
 
-if (!selectedOptions.init && !commanderProgram.args.length) {
+if (!selectedOptions.init && !commanderProgram.args[0]) {
   console.error("error: missing argument 'dirPath'\n");
   commanderProgram.help({ error: true });
 } else {
