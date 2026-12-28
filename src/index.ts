@@ -53,37 +53,44 @@ commanderProgram
 
 const selectedOptions = commanderProgram.opts();
 
-if (selectedOptions.init) {
+function init() {
   fs.copyFileSync(
     path.join(import.meta.dirname, './resources/defaultConfig.json'),
     path.join(process.cwd(), initConfigFilename),
   );
   console.log('\n\t', red(initConfigFilename), 'created', '\n');
-} else if (!commanderProgram.args.length) {
+}
+
+function validate(dirPath: string) {
+  if (!fs.statSync(dirPath, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`${dirPath} is not a directory`);
+  }
+
+  const configPath =
+    (selectedOptions.configFile as string) || getDefaultConfigFilePath(dirPath);
+
+  const results = program.run(dirPath, configPath, {
+    ignoreDirsGlob: selectedOptions.ignoreDirs,
+    ignoreFilesGlob: selectedOptions.ignoreFiles,
+    useGitIgnore: selectedOptions.gitignore,
+    print: selectedOptions.print,
+  });
+
+  console.log('Directory successfully validated!');
+
+  if (results.asciiTree) {
+    console.log('\n', results.asciiTree);
+  }
+}
+
+if (!selectedOptions.init && !commanderProgram.args.length) {
   commanderProgram.help();
 } else {
-  const dirPath = path.resolve(commanderProgram.args[0]);
-
   try {
-    if (!fs.statSync(dirPath, { throwIfNoEntry: false })?.isDirectory()) {
-      throw new Error(`${dirPath} is not a directory`);
-    }
-
-    const configPath =
-      (selectedOptions.configFile as string) ||
-      getDefaultConfigFilePath(dirPath);
-
-    const results = program.run(dirPath, configPath, {
-      ignoreDirsGlob: selectedOptions.ignoreDirs,
-      ignoreFilesGlob: selectedOptions.ignoreFiles,
-      useGitIgnore: selectedOptions.gitignore,
-      print: selectedOptions.print,
-    });
-
-    console.log('Directory successfully validated!');
-
-    if (results.asciiTree) {
-      console.log('\n', results.asciiTree);
+    if (selectedOptions.init) {
+      init();
+    } else {
+      validate(path.resolve(commanderProgram.args[0]));
     }
   } catch (err) {
     const dash = bold('-');
