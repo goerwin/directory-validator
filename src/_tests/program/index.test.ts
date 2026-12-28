@@ -1,6 +1,8 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import { join } from 'node:path';
 import Ajv from 'ajv';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   ConfigJsonValidateError,
   JsonParseError,
@@ -150,6 +152,62 @@ describe('Program:', () => {
 
     expect(() => run(exampleProjectPath, configFile)).toThrowError(
       ConfigJsonValidateError,
+    );
+  });
+
+  it.each([
+    [
+      'name in an absent directory',
+      {
+        rules: [
+          {
+            type: 'directory',
+            name: 'missing',
+            isOptional: true,
+            rules: [{ type: 'file', name: '/(/' }],
+          },
+        ],
+      },
+      'data/rules/0/rules/0/name',
+    ],
+    [
+      'extension',
+      {
+        rules: [
+          { type: 'file', name: 'a', extension: '/(/', isOptional: true },
+        ],
+      },
+      'data/rules/0/extension',
+    ],
+    [
+      'name in an unused common rule',
+      { rules: [], commonRules: { rule_a: { type: 'file', name: '/(/' } } },
+      'data/commonRules/rule_a/name',
+    ],
+    [
+      'reference in an unused common rule',
+      {
+        rules: [],
+        commonRules: {
+          rule_a: {
+            type: 'directory',
+            name: 'a',
+            rules: [{ type: 'common', key: 'rule_missing' }],
+          },
+        },
+      },
+      'Common Rule Invalid',
+    ],
+  ])('should throw if there is an invalid %s', (_, config, message) => {
+    const dir = fs.mkdtempSync(join(os.tmpdir(), 'directory-validator-'));
+    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const configFile = join(dir, 'conf.json');
+    fs.writeFileSync(configFile, JSON.stringify(config));
+
+    expect(() => run(dir, configFile)).toThrowError(
+      expect.objectContaining({
+        messages: [[message, expect.any(String)]],
+      }),
     );
   });
 
