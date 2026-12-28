@@ -37,9 +37,8 @@ export type TraverseTree = {
   gitignore?: string;
 };
 
-export type TreeNode =
-  | ({ type: 'file' } & TraversedFile)
-  | ({ type: 'directory'; children: TreeNode[] } & TraversedDir);
+type DirNode = { type: 'directory'; children: TreeNode[] } & TraversedDir;
+export type TreeNode = ({ type: 'file' } & TraversedFile) | DirNode;
 
 type IgnoreOptions = {
   isDirIgnored: (relPath: string) => boolean;
@@ -273,56 +272,46 @@ export function generateJsonTree(
     item: TraversedFile | TraversedDir,
   ): item is TraversedFile => 'base' in item;
 
-  function childrenGenerator(
-    item: TraversedFile | TraversedDir,
-    parentDirDirs: string[],
-    parentDirs: string[],
-    siblings: TreeNode[] = [],
-  ): TreeNode[] {
-    if (parentDirs.length === 0) {
-      return [
-        ...siblings,
+  if (items.length === 0) {
+    return undefined;
+  }
+
+  const createDirNode = (name: string, nodePath: string): DirNode => ({
+    type: 'directory',
+    name,
+    path: nodePath,
+    isEmpty: false,
+    isIgnored: false,
+    children: [],
+  });
+  const rootNode = createDirNode(rootPathName, rootPathName);
+  const dirNodes = new Map([['.', rootNode]]);
+
+  /** Creates the missing parents too */
+  function getDirNode(dirPath: string): DirNode {
+    let node = dirNodes.get(dirPath);
+    if (!node) {
+      node = createDirNode(
+        path.basename(dirPath),
+        `${rootPathName}/${toPosixPath(dirPath)}`,
+      );
+      dirNodes.set(dirPath, node);
+      getDirNode(path.dirname(dirPath)).children.push(node);
+    }
+    return node;
+  }
+
+  items
+    .sort((item1, item2) => (item1.path < item2.path ? -1 : 1))
+    .forEach((item) => {
+      getDirNode(path.dirname(item.path)).children.push(
         isFileItem(item)
           ? { type: 'file', ...item }
           : { type: 'directory', children: [], ...item },
-      ];
-    }
+      );
+    });
 
-    // Get the new Siblings for newItem
-    const newParentPath = parentDirDirs
-      .slice(0, parentDirDirs.length - (parentDirs.length - 1))
-      .join('/');
-    const newItem = siblings.find((el) => el.path === newParentPath);
-    const newSiblings =
-      (newItem && newItem.type === 'directory' && newItem.children) || [];
-    return [
-      ...siblings.filter((el) => el.path !== newParentPath),
-      {
-        type: 'directory',
-        name: parentDirs[0],
-        path: newParentPath,
-        isEmpty: false,
-        isIgnored: false,
-        children: childrenGenerator(
-          item,
-          parentDirDirs,
-          parentDirs.slice(1),
-          newSiblings,
-        ),
-      },
-    ];
-  }
-
-  return items
-    .sort((item1, item2) => (item1.path < item2.path ? -1 : 1))
-    .reduce<TreeNode[]>((result, item) => {
-      const parentDir = path.dirname(item.path);
-      const parentDirDirs = [
-        rootPathName,
-        ...(parentDir === '.' ? [] : parentDir.split(path.sep)),
-      ];
-      return childrenGenerator(item, parentDirDirs, parentDirDirs, result);
-    }, [])[0];
+  return rootNode;
 }
 
 export function generateAsciiTree(

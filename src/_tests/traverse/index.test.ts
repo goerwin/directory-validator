@@ -319,7 +319,7 @@ describe('Traverse:', () => {
   });
 
   it('renders many files in the same folder', () => {
-    const names = Array.from({ length: 13_000 }, (_, i) => `${i}.txt`);
+    const names = Array.from({ length: 100_000 }, (_, i) => `${i}.txt`);
     const { files } = traverseTree({ files: names, dirs: {} });
 
     const asciiTree = generateAsciiTree(process.cwd(), files);
