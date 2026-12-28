@@ -434,6 +434,22 @@ describe('Traverse:', () => {
     ).toEqual([path.join('link', 'sub', 'keep.js')]);
   });
 
+  // Root can read everything
+  it.skipIf(process.getuid?.() === 0)(
+    'throws if the target of a symlink is unreadable',
+    () => {
+      const root = makeTmpDir();
+      const secret = makeTmpDir();
+      fs.mkdirSync(path.join(secret, 'dir'));
+      fs.symlinkSync(path.join(secret, 'dir'), path.join(root, 'link'), 'dir');
+      fs.chmodSync(secret, 0o000);
+      onTestFinished(() => fs.chmodSync(secret, 0o700));
+
+      expect(() => traverse(root)).toThrowError('EACCES');
+      expect(() => traverse(root, { ignoreDirs: ['link'] })).not.toThrow();
+    },
+  );
+
   it('lists a dir named __proto__', () => {
     const root = makeTmpDir();
     fs.mkdirSync(path.join(root, '__proto__'));
