@@ -308,6 +308,21 @@ describe('Traverse:', () => {
     );
   });
 
+  it('matches the case of gitignore patterns next to a .GITIGNORE dir', () => {
+    const root = makeTmpDir();
+    fs.writeFileSync(path.join(root, '.gitignore'), '*.log');
+    fs.writeFileSync(path.join(root, 'a.LOG'), '');
+    // Both can only exist if the disk is case-sensitive
+    if (fs.existsSync(path.join(root, '.GITIGNORE'))) {
+      return;
+    }
+    fs.mkdirSync(path.join(root, '.GITIGNORE'));
+
+    const result = traverse(root, { useGitIgnore: true });
+
+    expect(fileByPath(result, 'a.LOG')?.isIgnored).toBe(false);
+  });
+
   it('does not read a gitignore inside a gitignored dir', () => {
     const tree: TraverseTree = {
       gitignore: 'dist/',
