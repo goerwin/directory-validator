@@ -255,7 +255,7 @@ function readTree(
     gitignore,
     isCaseInsensitive:
       gitignore !== undefined &&
-      !files.includes('.GITIGNORE') &&
+      !entries.some((el) => el.name === '.GITIGNORE') &&
       fs.existsSync(path.join(dirPath, '.GITIGNORE')),
   };
 }
