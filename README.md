@@ -6,7 +6,7 @@ CLI to validate that a directory matches a set of file and folder rules.
 
 ## Installation
 
-Requires Node.js 26+.
+Requires Node.js 26.1+.
 
 ```
 $ npm install -g directory-validator
