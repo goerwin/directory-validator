@@ -78,6 +78,17 @@ describe('CLI:', () => {
     );
   });
 
+  it('--init creates a config that ignores itself', () => {
+    const dir = makeDir('init-validate');
+    makeFile(dir, 'package.json');
+    makeFile(dir, 'index.js');
+    runCli(['--init'], dir);
+
+    const { status, stderr } = runCli(['.'], dir);
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+  });
+
   it('--init exits 1 without a stack trace when it fails', () => {
     const dir = makeDir('init-fail');
     makeDir('init-fail', '.directoryvalidator.json');
