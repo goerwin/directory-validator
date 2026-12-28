@@ -10,9 +10,9 @@ const defaultConfig = fs.readFileSync(
   path.join(repoRoot, 'src', 'resources', 'defaultConfig.json'),
   'utf8',
 );
-const packageVersion = JSON.parse(
+const packageJson = JSON.parse(
   fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'),
-).version;
+);
 
 let testRoot: string;
 
@@ -51,6 +51,12 @@ function writeConfig(name: string, config: unknown) {
 }
 
 describe('CLI:', () => {
+  it('can not be imported, that would run the CLI in the other program', () => {
+    expect(packageJson).not.toHaveProperty('main');
+    expect(packageJson).not.toHaveProperty('exports');
+    expect(packageJson.bin).toBeDefined();
+  });
+
   it('--init creates the documented default config', () => {
     const dir = makeDir('init');
     const { status } = runCli(['--init'], dir);
@@ -187,7 +193,7 @@ describe('CLI:', () => {
   it('--version prints the package version', () => {
     const { status, stdout } = runCli(['--version'], testRoot);
     expect(status).toBe(0);
-    expect(stdout.trim()).toBe(packageVersion);
+    expect(stdout.trim()).toBe(packageJson.version);
   });
 
   it('finds a config file in an upper directory', () => {
