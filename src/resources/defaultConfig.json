@@ -1,5 +1,5 @@
 {
-  "ignoreFiles": [".gitignore"],
+  "ignoreFiles": [".gitignore", ".directoryvalidator.json"],
   "ignoreDirs": ["node_modules", ".git"],
   "useGitIgnore": false,
   "commonRules": {

@@ -50,7 +50,7 @@ The process exits with code `0` when the directory is valid and `1` when validat
 
 ```json
 {
-  "ignoreFiles": [".gitignore"],
+  "ignoreFiles": [".gitignore", ".directoryvalidator.json"],
   "ignoreDirs": ["node_modules", ".git"],
   "useGitIgnore": false,
   "commonRules": {
