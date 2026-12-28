@@ -88,6 +88,19 @@ describe('CLI:', () => {
     expect(stderr).not.toContain('node:fs');
   });
 
+  it.each([
+    { args: [] },
+    { args: ['-c', 'nodirpath.json'] },
+    // -f takes the dot as its value
+    { args: ['-c', 'nodirpath.json', '-f', '.'] },
+  ])('exits 1 when the dirPath is missing: $args', ({ args }) => {
+    writeConfig('nodirpath.json', { rules: [] });
+
+    const { status, stderr } = runCli(args, testRoot);
+    expect(status).toBe(1);
+    expect(stderr).toContain('dirPath');
+  });
+
   it('exits 0 when the directory is valid', () => {
     const dir = makeDir('valid');
     makeFile(dir, 'package.json');

@@ -84,7 +84,8 @@ function validate(dirPath: string) {
 }
 
 if (!selectedOptions.init && !commanderProgram.args.length) {
-  commanderProgram.help();
+  console.error("error: missing argument 'dirPath'\n");
+  commanderProgram.help({ error: true });
 } else {
   try {
     if (selectedOptions.init) {
