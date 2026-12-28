@@ -56,13 +56,23 @@ function toPosixPath(relPath: string) {
   return relPath.replaceAll(path.sep, '/');
 }
 
-function getStats(filePath: string) {
+function getSymlinkType(filePath: string) {
   try {
-    // Broken symlinks can make this throw so that's why the try/catch
-    return fs.statSync(filePath, { bigint: true });
-  } catch {
-    return undefined;
+    const stats = fs.statSync(filePath);
+    if (stats.isFile()) return 'file';
+    return stats.isDirectory() ? 'directory' : undefined;
+  } catch (err) {
+    const { code = '' } = err as NodeJS.ErrnoException;
+    // Broken symlinks count as files. If the target can't be read, reading it
+    // as a dir reports the error, unless it's ignored
+    return ['ENOENT', 'ENOTDIR', 'ELOOP'].includes(code) ? 'file' : 'directory';
   }
+}
+
+function getEntryType(entry: fs.Dirent, entryPath: string) {
+  if (entry.isSymbolicLink()) return getSymlinkType(entryPath);
+  if (entry.isFile()) return 'file';
+  return entry.isDirectory() ? 'directory' : undefined;
 }
 
 function loadGitignoreContexts(
@@ -213,21 +223,21 @@ function readTree(
   const files: string[] = [];
   // Without a prototype, a dir named __proto__ is like any other
   const dirs: TraverseTree['dirs'] = Object.create(null);
-  const dirStats = getStats(dirPath);
-  const dirId = `${dirStats?.dev}:${dirStats?.ino}`;
+  const { dev, ino } = fs.statSync(dirPath, { bigint: true });
+  const dirId = `${dev}:${ino}`;
 
   // A symlink to a parent dir would be followed forever
   if (parentDirIds.includes(dirId)) {
     return { files, dirs };
   }
 
-  fs.readdirSync(dirPath, { withFileTypes: true }).forEach((entry) => {
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  entries.forEach((entry) => {
     const entryPath = path.join(dirPath, entry.name);
-    const target = entry.isSymbolicLink() ? getStats(entryPath) : entry;
-    // Broken symlinks count as files
-    if (!target || target.isFile()) {
+    const type = getEntryType(entry, entryPath);
+    if (type === 'file') {
       files.push(entry.name);
-    } else if (target.isDirectory()) {
+    } else if (type === 'directory') {
       dirs[entry.name] = () =>
         readTree(entryPath, useGitIgnore, [...parentDirIds, dirId]);
     }

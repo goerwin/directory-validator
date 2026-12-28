@@ -91,7 +91,7 @@ If `-c` / `--config-file` is omitted, the tool looks for `.directoryvalidator.js
 
 - If the top-level `rules` is empty, everything is allowed.
 - Directories with only ignored contents don't need to match a rule.
-- Symlinks are followed. Broken ones count as files, and the ones that point to a parent directory count as empty directories.
+- Symlinks are followed. Broken ones count as files, the ones whose target can't be read count as unreadable directories, and the ones that point to a parent directory count as empty directories.
 - Validation fails if a directory can't be read, unless it's ignored.
 
 #### File
