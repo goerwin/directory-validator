@@ -52,7 +52,7 @@ The process exits with code `0` when the directory is valid and `1` when validat
 {
   "ignoreFiles": [".gitignore", ".directoryvalidator.json"],
   "ignoreDirs": ["node_modules", ".git"],
-  "useGitIgnore": false,
+  "useGitIgnore": true,
   "commonRules": {
     "rule_indexfile": {
       "type": "file",
@@ -162,7 +162,7 @@ For example, `{ "name": "index.js", "type": "file" }` and `{ "name": "[camelCase
 
 Globs can also be passed on the CLI with `-f` / `-d`. They replace the config's `ignoreFiles` / `ignoreDirs` instead of adding to them.
 
-When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Like in git, upper and lower case only match each other if the disk doesn't tell them apart (e.g. the default on macOS). Disabled by default.
+When `useGitIgnore` is `true` (or `-g` is passed), `.gitignore` rules at or below the target directory are applied: matching files are skipped and matching directories are not traversed. Like in git, upper and lower case only match each other if the disk doesn't tell them apart (e.g. the default on macOS). If omitted, it is `false`; the config created by `--init` sets it to `true`.
 
 ## Publishing
 

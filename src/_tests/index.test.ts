@@ -83,6 +83,19 @@ describe('CLI:', () => {
     expect(status).toBe(0);
   });
 
+  it('--init creates a config that respects .gitignore', () => {
+    const dir = makeDir('init-gitignore');
+    makeFile(dir, 'package.json');
+    makeFile(dir, 'index.js');
+    makeFile(makeDir('init-gitignore', 'packages', 'a', 'dist'), 'a.js');
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'dist\n');
+    runCli(['--init'], dir);
+
+    const { status, stderr } = runCli(['.'], dir);
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+  });
+
   it('--init exits 1 without a stack trace when it fails', () => {
     const dir = makeDir('init-fail');
     makeDir('init-fail', '.directoryvalidator.json');
