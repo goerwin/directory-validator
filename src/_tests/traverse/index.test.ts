@@ -252,6 +252,31 @@ describe('Traverse:', () => {
     expect(fileByPath(result, 'sub/skip.log')?.isIgnored).toBe(true);
   });
 
+  it.each(['build', 'b[u]*?\\ld'])(
+    'lets a nested gitignore re-include the dir %s with its contents',
+    (name) => {
+      const tree: TraverseTree = {
+        gitignore: 'b*/\n*.log',
+        files: [],
+        dirs: {
+          sub: {
+            gitignore: '!b*/',
+            files: [],
+            dirs: { [name]: { files: ['keep.js', 'skip.log'], dirs: {} } },
+          },
+          [name]: { files: ['a.js'], dirs: {} },
+        },
+      };
+
+      const result = traverseTree(tree, { useGitIgnore: true });
+
+      expect(dirByPath(result, name)?.isIgnored).toBe(true);
+      expect(dirByPath(result, `sub/${name}`)?.isIgnored).toBe(false);
+      expect(fileByPath(result, `sub/${name}/keep.js`)?.isIgnored).toBe(false);
+      expect(fileByPath(result, `sub/${name}/skip.log`)?.isIgnored).toBe(true);
+    },
+  );
+
   it('does not read a gitignore inside a gitignored dir', () => {
     const tree: TraverseTree = {
       gitignore: 'dist/',
